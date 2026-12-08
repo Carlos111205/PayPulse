@@ -1,0 +1,51 @@
+# =============================================================================
+# PayPulse backend — integration-test profile.
+#
+# Datasource and Redis endpoints are injected at runtime by Testcontainers via
+# @DynamicPropertySource (see AbstractIntegrationTest); the values here are only
+# fallbacks so the context can start if a container is (unexpectedly) missing.
+# =============================================================================
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/paypulse_core
+    username: paypulse
+    password: paypulse
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    show-sql: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    validate-on-migrate: true
+
+paypulse:
+  base-url: http://localhost:8080
+  signing:
+    # No key files on the CI classpath → ServerSigningService generates an
+    # ephemeral P-256 keypair, which is exactly what we want in tests.
+    private-key-path: config/keys/absent-test-signing.pem
+    public-keys-path: config/keys/absent-test-signing-pub.pem
+    kid: pp-test-01
+  crypto:
+    pii-kek-base64: ""
+    blind-index-key-base64: ""
+  paynow:
+    enabled: true
+    use-mock: false
+    integration-id: paypulse-test
+    integration-key: paypulse-test-integration-key
+    mock-base-url: http://localhost:8090
+  sms:
+    provider: logging
+    api-url: ""
+  firebase:
+    enabled: false
+
+logging:
+  level:
+    root: WARN
+    com.paypulse: INFO
+    org.hibernate.SQL: WARN
+    org.testcontainers: INFO

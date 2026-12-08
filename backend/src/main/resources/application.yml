@@ -1,0 +1,145 @@
+# =============================================================================
+# PayPulse backend — base configuration (overridden per profile).
+# =============================================================================
+spring:
+  application:
+    name: paypulse-backend
+  profiles:
+    active: ${APP_ENV:dev}
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/paypulse_core}
+    username: ${SPRING_DATASOURCE_USERNAME:paypulse}
+    password: ${SPRING_DATASOURCE_PASSWORD:change-me-postgres}
+    hikari:
+      maximum-pool-size: 20
+      minimum-idle: 2
+      pool-name: paypulse-pool
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+          batch_size: 50
+        order_inserts: true
+        order_updates: true
+        query:
+          in_clause_parameter_padding: true
+    show-sql: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: false
+    validate-on-migrate: true
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:localhost}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 2s
+  jackson:
+    default-property-inclusion: non_null
+    serialization:
+      write-dates-as-timestamps: false
+  mvc:
+    problemdetails:
+      enabled: true
+
+server:
+  port: ${HTTP_PORT:8080}
+  shutdown: graceful
+  error:
+    include-message: always
+    include-binding-errors: always
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: when_authorized
+  metrics:
+    tags:
+      application: paypulse-backend
+
+# -----------------------------------------------------------------------------
+# PayPulse domain configuration (bound by @ConfigurationProperties records)
+# -----------------------------------------------------------------------------
+paypulse:
+  base-url: ${BACKEND_PUBLIC_URL:http://localhost:8080}
+  jwt:
+    issuer: ${JWT_ISSUER:paypulse}
+    access-ttl-seconds: ${JWT_ACCESS_TTL_SECONDS:900}
+    refresh-ttl-seconds: ${JWT_REFRESH_TTL_SECONDS:1209600}
+    signing-key-base64: ${JWT_SIGNING_KEY_BASE64:}
+    device-ttl-seconds: ${DEVICE_JWT_TTL_SECONDS:3600}
+  signing:
+    private-key-path: ${SERVER_SIGNING_PRIVATE_KEY_PATH:config/keys/server-signing.pem}
+    kid: ${SERVER_SIGNING_KID:pp-2026-01}
+    public-keys-path: ${SERVER_SIGNING_PUBLIC_KEYS_PEM_PATH:config/keys/server-signing-pub.pem}
+  crypto:
+    pii-kek-base64: ${PII_KEK_BASE64:}
+    blind-index-key-base64: ${PII_BLIND_INDEX_KEY_BASE64:}
+  policy:
+    heartbeat-interval-minutes: ${HEARTBEAT_INTERVAL_MINUTES:15}
+    lease-valid-days: ${LEASE_VALID_DAYS:7}
+    max-offline-days: ${MAX_OFFLINE_DAYS:5}
+    default-grace-hours: ${DEFAULT_GRACE_HOURS:24}
+    max-grace-extensions: ${MAX_GRACE_EXTENSIONS:2}
+    lock-on-sim-change: ${LOCK_ON_SIM_CHANGE:false}
+    ussd-ecocash: "${USSD_ECOCASH:*151#}"
+    ussd-innbucks: "${USSD_INNBUCKS:*569#}"
+    support-phone: ${SUPPORT_PHONE:+263242000000}
+  devices:
+    apk-url: ${DPC_APK_URL:http://localhost:9000/paypulse-apk/paypulse-dpc.apk}
+    apk-signature-checksum: ${DPC_APK_SIGNATURE_CHECKSUM:}
+    admin-component: ${DPC_ADMIN_COMPONENT:com.paypulse.dpc/com.paypulse.dpc.receiver.PayPulseDeviceAdminReceiver}
+    enrollment-ttl-minutes: ${PROVISIONING_ENROLLMENT_TTL_MINUTES:30}
+  paynow:
+    enabled: ${PAYNOW_ENABLED:false}
+    use-mock: ${PAYNOW_USE_MOCK:true}
+    base-url: ${PAYNOW_BASE_URL:https://www.paynow.co.zw}
+    initiate-url: ${PAYNOW_INITIATE_URL:https://www.paynow.co.zw/interface/initiatetransaction}
+    mock-base-url: ${PAYNOW_MOCK_BASE_URL:http://localhost:8090}
+    integration-id: ${PAYNOW_INTEGRATION_ID:}
+    integration-key: ${PAYNOW_INTEGRATION_KEY:}
+  sms:
+    provider: ${SMS_PROVIDER:logging}
+    api-url: ${SMS_API_URL:}
+    api-key: ${SMS_API_KEY:}
+    sender-id: ${SMS_SENDER_ID:PayPulse}
+  firebase:
+    enabled: ${FIREBASE_ENABLED:false}
+    service-account-path: ${FIREBASE_SERVICE_ACCOUNT_PATH:config/firebase/service-account.json}
+    project-id: ${FIREBASE_PROJECT_ID:}
+  storage:
+    endpoint: ${S3_ENDPOINT:http://localhost:9000}
+    region: ${S3_REGION:us-east-1}
+    access-key: ${S3_ACCESS_KEY:minioadmin}
+    secret-key: ${S3_SECRET_KEY:minioadmin}
+    bucket-kyc: ${S3_BUCKET_KYC:paypulse-kyc}
+    bucket-apk: ${S3_BUCKET_APK:paypulse-apk}
+    path-style: ${S3_PATH_STYLE_ACCESS:true}
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+
+logging:
+  pattern:
+    level: "%5p [%X{requestId:-}] [%X{traceId:-}]"
+  level:
+    com.paypulse: INFO
+    org.hibernate.SQL: WARN

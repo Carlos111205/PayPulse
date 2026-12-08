@@ -1,0 +1,77 @@
+name: PayPulse CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  backend:
+    name: Backend (build, ArchUnit, unit & Testcontainers ITs)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Run Maven verify (unit, ArchUnit, Failsafe ITs)
+        working-directory: backend
+        run: ./mvnw -B verify
+
+  flutter-apps:
+    name: Flutter apps (agent_admin_app & client_dpc_app)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Analyze, test & build agent_admin_app (Web)
+        working-directory: agent_admin_app
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+          flutter build web
+
+      - name: Analyze & test client_dpc_app
+        working-directory: client_dpc_app
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+
+      - name: Build client_dpc_app (debug APK)
+        working-directory: client_dpc_app
+        run: flutter build apk --debug
+
+  tools-and-hygiene:
+    name: Tools syntax & basic secret hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Syntax-check paynow-mock, device-simulator, and e2e script
+        run: |
+          node --check tools/paynow-mock/server.js
+          node --check tools/device-simulator/simulate.js
+          bash -n scripts/e2e.sh
+
+      - name: Check for private keys or .env committed
+        run: |
+          if git ls-files | grep -E '(^\.env$|\.pem$|\.p12$|\.jks$|service-account\.json$)'; then
+            echo "Forbidden secret/key artifact tracked in git!"
+            exit 1
+          fi

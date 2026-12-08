@@ -1,0 +1,147 @@
+# =============================================================================
+# PayPulse — local development stack.
+# Bring up the core infra:  docker compose -f docker/docker-compose.yml up -d
+# Add observability:        docker compose --profile observability up -d
+# =============================================================================
+name: paypulse
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: paypulse-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-paypulse_core}
+      POSTGRES_USER: ${POSTGRES_USER:-paypulse}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-postgres}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - paypulse-pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-paypulse} -d ${POSTGRES_DB:-paypulse_core}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks: [paypulse]
+
+  redis:
+    image: redis:7-alpine
+    container_name: paypulse-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - paypulse-redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [paypulse]
+
+  minio:
+    image: minio/minio:latest
+    container_name: paypulse-minio
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - paypulse-miniodata:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [paypulse]
+
+  backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    image: paypulse/backend:local
+    container_name: paypulse-backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: ${APP_ENV:-dev}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-paypulse_core}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-paypulse}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-change-me-postgres}
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+      # The backend must be reachable from the mock at this URL (result callback).
+      BACKEND_PUBLIC_URL: http://backend:8080
+      PAYNOW_USE_MOCK: "true"
+      PAYNOW_MOCK_BASE_URL: http://paynow-mock:8090
+      # Shared secret: must match the paynow-mock service's PAYNOW_INTEGRATION_KEY.
+      PAYNOW_INTEGRATION_ID: ${PAYNOW_INTEGRATION_ID:-mock-integration-id}
+      PAYNOW_INTEGRATION_KEY: ${PAYNOW_INTEGRATION_KEY:-mock-integration-key}
+      S3_ENDPOINT: http://minio:9000
+    ports:
+      - "${HTTP_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/actuator/health/readiness"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 40s
+    networks: [paypulse]
+
+  paynow-mock:
+    build:
+      context: ../tools/paynow-mock
+      dockerfile: Dockerfile
+    image: paypulse/paynow-mock:local
+    container_name: paypulse-paynow-mock
+    environment:
+      PAYNOW_INTEGRATION_ID: ${PAYNOW_INTEGRATION_ID:-mock-integration-id}
+      PAYNOW_INTEGRATION_KEY: ${PAYNOW_INTEGRATION_KEY:-mock-integration-key}
+      BACKEND_PUBLIC_URL: http://backend:8080
+      # Poll URLs handed back to the backend must be reachable from inside the network.
+      PUBLIC_URL: http://paynow-mock:8090
+    ports:
+      - "8090:8090"
+    networks: [paypulse]
+
+  # --- optional observability profile -----------------------------------------
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: paypulse-prometheus
+    profiles: ["observability"]
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    networks: [paypulse]
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: paypulse-grafana
+    profiles: ["observability"]
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-change-me-grafana}
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3000:3000"
+    depends_on: [prometheus]
+    networks: [paypulse]
+
+volumes:
+  paypulse-pgdata:
+  paypulse-redisdata:
+  paypulse-miniodata:
+
+networks:
+  paypulse:
+    driver: bridge

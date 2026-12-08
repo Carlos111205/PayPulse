@@ -1,0 +1,15 @@
+{
+  "name": "paynow-mock",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tiny Paynow-compatible mock (initiate / poll / result callback) with SHA-512 hash signing, for PayPulse local development and CI.",
+  "license": "UNLICENSED",
+  "type": "commonjs",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

@@ -1,0 +1,4 @@
+# Simulator state (contains a generated device private key) — never commit.
+.device-state.json
+*.device-state.json
+node_modules/
