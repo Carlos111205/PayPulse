@@ -13,6 +13,54 @@ import 'package:agent_admin_app/widgets/customer_kyc_card.dart';
 class _FakeCustomerApiClient extends ApiClient {
   _FakeCustomerApiClient(super.session, this.portfolioResponse);
   final Map<String, dynamic> portfolioResponse;
+  String? lastClientPhone;
+  String? lastClientDeviceId;
+
+  @override
+  Future<Map<String, dynamic>> clientAuth(
+      String phoneNumber, String deviceId) async {
+    lastClientPhone = phoneNumber;
+    lastClientDeviceId = deviceId;
+    return {
+      'accessToken': 'jwt-web-client-1',
+      'expiresInSeconds': 2592000,
+      'customerId': 'ae2c1c77-2426-4545-ad26-a143540be211',
+      'fullName': 'Carlos Chirenda',
+      'phoneE164': phoneNumber,
+      'contractId': '45fca6ef-d31d-4637-bfea-9a9276aa56a2',
+      'deviceId': 'dev-1',
+      'status': 'ACTIVE',
+      'serverEpochMillis': 1700000000000,
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> clientContractByPhone(String phoneE164) async =>
+      {
+        'contractId': '45fca6ef-d31d-4637-bfea-9a9276aa56a2',
+        'contractReference': 'PP-PDZ7UT',
+        'customerId': 'ae2c1c77-2426-4545-ad26-a143540be211',
+        'customerName': 'Carlos Chirenda',
+        'phoneE164': phoneE164,
+        'deviceId': 'dev-1',
+        'deviceModel': 'SM-A042F/DS',
+        'manufacturer': 'Samsung',
+        'imei1': '351234567890123',
+        'currency': 'USD',
+        'totalPrice': 240.00,
+        'depositPaid': 20.00,
+        'financedAmount': 220.00,
+        'amountPaid': 120.00,
+        'remainingBalance': 120.00,
+        'installmentAmount': 10.00,
+        'repaymentFrequency': 'WEEKLY',
+        'remainingWeeks': 12,
+        'nextDueDate': '2027-02-15T00:00:00Z',
+        'status': 'ACTIVE',
+        'lockStatus': 'ACTIVE',
+        'installments': const [],
+        'payments': const [],
+      };
 
   @override
   Future<Map<String, dynamic>> customerPortfolio() async => portfolioResponse;
@@ -49,26 +97,54 @@ class _FakeCustomerApiClient extends ApiClient {
 }
 
 void main() {
-  testWidgets('shows the login screen when there is no stored session',
+  testWidgets(
+      'default login shows phone-only client view and 4-tap logo reveals staff login',
       (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues({});
     await Session.instance.init();
-    Session.instance.api = ApiClient(Session.instance);
+    final fakeApi = _FakeCustomerApiClient(Session.instance, const {});
+    Session.instance.api = fakeApi;
 
     await tester.pumpWidget(const PayPulseApp());
     await tester.pump();
 
+    expect(find.text('PayPulse'), findsOneWidget);
+    expect(find.text('Mobile Number'), findsOneWidget);
+    expect(find.text('Make Payment'), findsOneWidget);
+    expect(find.text('Staff'), findsNothing);
+    expect(find.text('Work email'), findsNothing);
+    expect(find.text('Sign in to PayPulse'), findsNothing);
+
+    // 4-tap gesture on the PayPulse logo reveals Staff/Admin login
+    final logo = find.byKey(const Key('paypulse_logo_trigger'));
+    for (var i = 0; i < 4; i++) {
+      await tester.tap(logo);
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.pumpAndSettle();
+
     expect(find.text('Sign in to PayPulse'), findsOneWidget);
-    expect(find.text('Sign in'), findsOneWidget);
     expect(find.text('Work email'), findsOneWidget);
     expect(find.text('Password'), findsOneWidget);
+    expect(find.text('Sign in'), findsOneWidget);
 
-    await tester.tap(find.text('Client'));
-    await tester.pump();
+    // Can return cleanly back to client view
+    await tester.tap(find.text('Back to client payment'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('client_make_payment_btn')), findsOneWidget);
 
-    expect(find.text('Client Sign in'), findsOneWidget);
-    expect(find.text('National ID'), findsOneWidget);
-    expect(find.text('Phone number'), findsOneWidget);
+    // Submitting client phone authenticates via /client/auth and opens dashboard
+    await tester.enterText(
+        find.byKey(const Key('client_phone_field')), '0774664666');
+    await tester.tap(find.byKey(const Key('client_make_payment_btn')));
+    await tester.pumpAndSettle();
+
+    expect(fakeApi.lastClientPhone, '+263774664666');
+    expect(fakeApi.lastClientDeviceId, startsWith('WEB-'));
+    expect(find.byType(CustomerPortalScreen), findsOneWidget);
+    expect(find.text('12 Weeks Remaining'), findsOneWidget);
+    expect(find.text('120.00 USD'), findsOneWidget);
+    expect(find.byKey(const Key('portal_make_payment_btn')), findsOneWidget);
   });
 
   test('Fmt helpers format money, percent, and dates safely', () {
@@ -149,7 +225,8 @@ void main() {
     expect(find.byType(CustomerPortalScreen), findsOneWidget);
     expect(find.text('PayPulse Client Portal'), findsOneWidget);
     expect(find.text('Contract PP-PDZ7UT'), findsOneWidget);
-    expect(find.text('Pay with Pesepay'), findsOneWidget);
+    expect(find.byKey(const Key('portal_make_payment_btn')), findsOneWidget);
+    expect(find.text('Make Payment'), findsOneWidget);
   });
 
   testWidgets('CustomerKycCard renders National ID trace, SHA-256, GPS, and upload action',

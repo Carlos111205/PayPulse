@@ -21,6 +21,7 @@ class Session extends ChangeNotifier {
   static const _kRole = 'role';
   static const _kName = 'fullName';
   static const _kEmail = 'email';
+  static const _kWebDeviceId = 'webClientDeviceId';
 
   SharedPreferences? _prefs;
 
@@ -29,9 +30,11 @@ class Session extends ChangeNotifier {
   String? role;
   String? fullName;
   String? email;
+  String? webDeviceId;
 
   bool get isAuthenticated => accessToken != null && accessToken!.isNotEmpty;
-  bool get isCustomer => role == 'CUSTOMER';
+  bool get isClientRole => role == 'CLIENT';
+  bool get isCustomer => role == 'CUSTOMER' || role == 'CLIENT';
   bool get isAdmin => role == 'ADMIN';
   bool get canViewReports => role == 'ADMIN' || role == 'FINANCE_OFFICER';
 
@@ -50,9 +53,46 @@ class Session extends ChangeNotifier {
       role = _prefs!.getString(_kRole);
       fullName = _prefs!.getString(_kName);
       email = _prefs!.getString(_kEmail);
+      webDeviceId = _prefs!.getString(_kWebDeviceId);
     } catch (_) {
       // Storage unavailable.
     }
+    notifyListeners();
+  }
+
+  Future<String> ensureWebClientDeviceId() async {
+    if (webDeviceId != null && webDeviceId!.isNotEmpty) {
+      return webDeviceId!;
+    }
+    final generated =
+        'WEB-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
+    webDeviceId = generated;
+    try {
+      await _prefs?.setString(_kWebDeviceId, generated);
+    } catch (_) {
+      // Ignore storage failure.
+    }
+    return generated;
+  }
+
+  Future<void> loginClientPhone(String phoneNumber) async {
+    final normalized = normalizeZimbabwePhone(phoneNumber);
+    if (normalized == null) {
+      throw ApiException(
+          'No active plan found for this number. Please check the number or contact support.');
+    }
+    final browserId = await ensureWebClientDeviceId();
+    final res = await api.clientAuth(normalized, browserId);
+    final access = J.strOrNull(res['accessToken']);
+    if (access == null) {
+      throw ApiException('Login response did not contain an access token.');
+    }
+    accessToken = access;
+    refreshToken = null;
+    role = 'CLIENT';
+    fullName = J.strOrNull(res['fullName']);
+    email = J.strOrNull(res['phoneE164']) ?? normalized;
+    await _persist();
     notifyListeners();
   }
 

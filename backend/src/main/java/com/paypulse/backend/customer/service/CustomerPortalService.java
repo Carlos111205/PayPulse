@@ -173,17 +173,21 @@ public class CustomerPortalService {
     @Transactional(readOnly = true)
     public ClientLoginResult clientLogin(String phoneNumber, String deviceId) {
         String e164 = toE164Zimbabwe(phoneNumber);
-        if (deviceId == null || deviceId.isBlank()) {
-            throw new ApiException(ErrorCode.VALIDATION_ERROR, "Device identifier is required");
-        }
         List<Contract> phoneContracts = findContractsByPhone(e164);
         if (phoneContracts.isEmpty()) {
             throw new ApiException(ErrorCode.UNAUTHORIZED, CLIENT_AUTH_MISMATCH_MSG);
         }
-        Contract matched = phoneContracts.stream()
-                .filter(c -> matchesDeviceIdentifier(c.getDevice(), deviceId))
-                .findFirst()
-                .orElseThrow(() -> new ApiException(ErrorCode.UNAUTHORIZED, CLIENT_AUTH_MISMATCH_MSG));
+        boolean isWebSession = deviceId == null || deviceId.isBlank()
+                || deviceId.trim().toUpperCase(Locale.ROOT).startsWith("WEB-");
+        Contract matched;
+        if (isWebSession) {
+            matched = phoneContracts.get(0);
+        } else {
+            matched = phoneContracts.stream()
+                    .filter(c -> matchesDeviceIdentifier(c.getDevice(), deviceId))
+                    .findFirst()
+                    .orElseThrow(() -> new ApiException(ErrorCode.UNAUTHORIZED, CLIENT_AUTH_MISMATCH_MSG));
+        }
 
         Customer customer = matched.getCustomer();
         Device device = matched.getDevice();

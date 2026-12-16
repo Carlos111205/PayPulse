@@ -25,7 +25,7 @@ public class ClientAuthController {
 
     public record ClientAuthRequest(
             @NotBlank String phoneNumber,
-            @NotBlank String deviceId) {
+            String deviceId) {
     }
 
     @PostMapping("/auth")

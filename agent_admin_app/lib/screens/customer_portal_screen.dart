@@ -23,6 +23,8 @@ class _CustomerPortalScreenState extends State<CustomerPortalScreen> {
   Map<String, dynamic> _portfolio = const {};
   final Map<String, TextEditingController> _amountCtrls = {};
   final Map<String, TextEditingController> _emailCtrls = {};
+  final Map<String, TextEditingController> _msisdnCtrls = {};
+  final Map<String, String> _gateways = {};
   String? _payingContractId;
   Map<String, dynamic>? _activePayment;
   String? _activePaymentContractId;
@@ -44,6 +46,9 @@ class _CustomerPortalScreenState extends State<CustomerPortalScreen> {
     for (final c in _emailCtrls.values) {
       c.dispose();
     }
+    for (final c in _msisdnCtrls.values) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -59,13 +64,58 @@ class _CustomerPortalScreenState extends State<CustomerPortalScreen> {
     return _emailCtrls.putIfAbsent(contractId, TextEditingController.new);
   }
 
+  TextEditingController _msisdnCtrl(String contractId, String? defaultPhone) {
+    return _msisdnCtrls.putIfAbsent(contractId, () {
+      final ctrl = TextEditingController();
+      if (defaultPhone != null) ctrl.text = defaultPhone;
+      return ctrl;
+    });
+  }
+
   Future<void> _load() async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final data = await Session.instance.api.customerPortfolio();
+      Map<String, dynamic> data;
+      if (Session.instance.isClientRole && Session.instance.email != null) {
+        final view = await Session.instance.api
+            .clientContractByPhone(Session.instance.email!);
+        data = {
+          'customerId': view['customerId'],
+          'fullName': view['customerName'],
+          'phoneNumber': view['phoneE164'],
+          'contracts': [
+            {
+              'id': view['contractId'],
+              'contractReference': view['contractReference'],
+              'status': view['status'],
+              'currency': view['currency'],
+              'totalPrice': view['totalPrice'],
+              'depositPaid': view['depositPaid'],
+              'financedAmount': view['financedAmount'],
+              'amountPaid': view['amountPaid'],
+              'principalBalance': view['remainingBalance'],
+              'installmentAmount': view['installmentAmount'],
+              'repaymentFrequency': view['repaymentFrequency'],
+              'remainingWeeks': view['remainingWeeks'],
+              'nextDueDate': view['nextDueDate'],
+              'device': {
+                'id': view['deviceId'],
+                'model': view['deviceModel'],
+                'manufacturer': view['manufacturer'],
+                'imei': view['imei1'],
+                'lockStatus': view['lockStatus'],
+              },
+              'installments': view['installments'] ?? const [],
+              'payments': view['payments'] ?? const [],
+            },
+          ],
+        };
+      } else {
+        data = await Session.instance.api.customerPortfolio();
+      }
       if (!mounted) return;
       setState(() {
         _portfolio = data;
@@ -93,17 +143,25 @@ class _CustomerPortalScreenState extends State<CustomerPortalScreen> {
       _payingContractId = contractId;
     });
 
+    final gateway = _gateways[contractId] ?? 'ECOCASH';
     final body = <String, dynamic>{
       'contractId': contractId,
       'amount': amount,
+      'gateway': gateway,
     };
+    final msisdn = _msisdnCtrl(contractId, null).text.trim();
+    if (msisdn.isNotEmpty) {
+      body['payerMsisdn'] = msisdn;
+    }
     final email = _emailCtrl(contractId).text.trim();
     if (email.isNotEmpty) {
       body['payerEmail'] = email;
     }
 
     try {
-      final res = await Session.instance.api.customerInitiatePayment(body);
+      final res = Session.instance.isClientRole
+          ? await Session.instance.api.clientInitiatePayment(body)
+          : await Session.instance.api.customerInitiatePayment(body);
       if (!mounted) return;
       setState(() {
         _payingContractId = null;
@@ -115,7 +173,11 @@ class _CustomerPortalScreenState extends State<CustomerPortalScreen> {
         openExternalUrl(browserUrl);
       }
       _startPolling(J.strOrNull(res['paymentId']));
-      showMessage(context, 'Payment initiated. Complete checkout on Pesepay.');
+      showMessage(
+        context,
+        J.strOrNull(res['instructions']) ??
+            'Payment initiated. Check your phone for the payment prompt.',
+      );
     } catch (e) {
       if (!mounted) return;
       setState(() => _payingContractId = null);
@@ -135,7 +197,9 @@ class _CustomerPortalScreenState extends State<CustomerPortalScreen> {
     if (_checkingStatus) return;
     setState(() => _checkingStatus = true);
     try {
-      final res = await Session.instance.api.customerPaymentStatus(paymentId);
+      final res = Session.instance.isClientRole
+          ? await Session.instance.api.clientPaymentStatus(paymentId)
+          : await Session.instance.api.customerPaymentStatus(paymentId);
       if (!mounted) return;
       final status = J.str(res['status']);
       setState(() {
@@ -254,7 +318,16 @@ class _CustomerPortalScreenState extends State<CustomerPortalScreen> {
     final currency = J.str(c['currency'], 'USD');
     final status = J.str(c['status'], '—');
     final balance = c['principalBalance'];
+    final totalPrice = c['totalPrice'];
+    final financedAmount = c['financedAmount'];
     final installment = c['installmentAmount'];
+    final remainingWeeks = J.numOrNull(c['remainingWeeks'])?.toInt();
+    final num totalVal = J.numOrNull(totalPrice) ?? J.numOrNull(financedAmount) ?? 0;
+    final num balVal = J.numOrNull(balance) ?? 0;
+    final num paidVal = J.numOrNull(c['amountPaid']) ??
+        ((totalVal - balVal) > 0 ? (totalVal - balVal) : 0);
+    final double progressRatio =
+        totalVal > 0 ? (paidVal / totalVal).clamp(0.0, 1.0).toDouble() : (balVal <= 0 ? 1.0 : 0.0);
     final device = J.map(c['device']);
     final deviceLabel = [
       J.strOrNull(device['manufacturer']),
@@ -274,6 +347,9 @@ class _CustomerPortalScreenState extends State<CustomerPortalScreen> {
     }();
     final amountCtrl = _amountCtrl(contractId, defaultPay);
     final emailCtrl = _emailCtrl(contractId);
+    final msisdnCtrl =
+        _msisdnCtrl(contractId, J.strOrNull(_portfolio['phoneNumber']));
+    final selectedGateway = _gateways[contractId] ?? 'ECOCASH';
     final isPayingThis = _payingContractId == contractId;
     final showActivePayment =
         _activePayment != null && _activePaymentContractId == contractId;
@@ -303,6 +379,13 @@ class _CustomerPortalScreenState extends State<CustomerPortalScreen> {
                 label: 'Remaining balance',
                 value: Fmt.money(balance, currency),
               ),
+              if (remainingWeeks != null)
+                KeyValue(
+                  label: 'Remaining duration',
+                  value: remainingWeeks == 1
+                      ? '1 Week Remaining'
+                      : '$remainingWeeks Weeks Remaining',
+                ),
               KeyValue(
                 label: 'Installment',
                 value:
@@ -312,9 +395,35 @@ class _CustomerPortalScreenState extends State<CustomerPortalScreen> {
                 label: 'Next due date',
                 value: Fmt.date(c['nextDueDate']),
               ),
+              if (totalVal > 0) ...[
+                const SizedBox(height: 10),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Paid ${Fmt.money(paidVal, currency)} of ${Fmt.money(totalVal, currency)}',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    Text(
+                      '${(progressRatio * 100).round()}%',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(
+                    value: progressRatio,
+                    minHeight: 10,
+                  ),
+                ),
+              ],
               if (!isSettled) ...[
                 const Divider(height: 24),
-                Text('Pay from anywhere (Pesepay)',
+                Text('Make a Payment (EcoCash / Paynow / Pesepay)',
                     style: theme.textTheme.titleSmall),
                 const SizedBox(height: 8),
                 Wrap(
@@ -333,6 +442,37 @@ class _CustomerPortalScreenState extends State<CustomerPortalScreen> {
                       onPressed: () => amountCtrl.text = balance.toString(),
                     ),
                   ],
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: selectedGateway,
+                  decoration: const InputDecoration(
+                    labelText: 'Payment Method',
+                    prefixIcon: Icon(Icons.account_balance_wallet_outlined),
+                  ),
+                  items: const [
+                    DropdownMenuItem(
+                        value: 'ECOCASH',
+                        child: Text('EcoCash (Paynow Push)')),
+                    DropdownMenuItem(
+                        value: 'PAYNOW', child: Text('Paynow Express')),
+                    DropdownMenuItem(
+                        value: 'PESEPAY', child: Text('Pesepay Online')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) {
+                      setState(() => _gateways[contractId] = v);
+                    }
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: msisdnCtrl,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(
+                    labelText: 'EcoCash / Mobile Number',
+                    prefixIcon: Icon(Icons.phone_android_outlined),
+                  ),
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -355,6 +495,7 @@ class _CustomerPortalScreenState extends State<CustomerPortalScreen> {
                 ),
                 const SizedBox(height: 12),
                 FilledButton.icon(
+                  key: const Key('portal_make_payment_btn'),
                   onPressed:
                       isPayingThis ? null : () => _initiatePayment(c),
                   icon: isPayingThis
@@ -365,7 +506,7 @@ class _CustomerPortalScreenState extends State<CustomerPortalScreen> {
                         )
                       : const Icon(Icons.payment),
                   label: Text(
-                      isPayingThis ? 'Starting checkout…' : 'Pay with Pesepay'),
+                      isPayingThis ? 'Sending Prompt…' : 'Make Payment'),
                 ),
               ],
               if (showActivePayment) ...[

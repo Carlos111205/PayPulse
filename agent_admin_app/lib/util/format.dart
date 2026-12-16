@@ -105,3 +105,23 @@ class Fmt {
 
   static String isoDateTime(DateTime d) => d.toUtc().toIso8601String();
 }
+
+/// Normalizes a Zimbabwean mobile number (`077...`, `+263 77...`, `77...`)
+/// to E.164 (`+263...`), or returns null when invalid.
+String? normalizeZimbabwePhone(String raw) {
+  var cleaned = raw.trim().replaceAll(RegExp(r'[\s\-()]+'), '');
+  if (cleaned.startsWith('+')) {
+    cleaned = cleaned.substring(1);
+  } else if (cleaned.startsWith('00')) {
+    cleaned = cleaned.substring(2);
+  }
+  if (cleaned.startsWith('0') && cleaned.length == 10) {
+    cleaned = '263${cleaned.substring(1)}';
+  } else if (cleaned.length == 9 && cleaned.startsWith('7')) {
+    cleaned = '263$cleaned';
+  }
+  if (!RegExp(r'^263\d{9}$').hasMatch(cleaned)) {
+    return null;
+  }
+  return '+$cleaned';
+}

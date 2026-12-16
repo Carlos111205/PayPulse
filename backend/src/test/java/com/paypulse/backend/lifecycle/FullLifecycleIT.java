@@ -383,6 +383,19 @@ class FullLifecycleIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.detail")
                         .value("No active plan found for this number. Please check the number or contact support."));
 
+        // Mismatched hardware device identifier is still rejected.
+        mockMvc.perform(post("/api/v1/client/auth")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"phoneNumber\":\"0775544332\",\"deviceId\":\"WRONG-HW-ID\"}"))
+                .andExpect(status().isUnauthorized());
+
+        // Browser web session (WEB- prefix) resolves active client contract by phone number.
+        mockMvc.perform(post("/api/v1/client/auth")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"phoneNumber\":\"0775544332\",\"deviceId\":\"WEB-browser-test-1\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.phoneE164").value("+263775544332"));
+
         // Client phone + bound device authenticates via POST /api/v1/client/auth with ROLE_CLIENT.
         String loginBody = mockMvc.perform(post("/api/v1/client/auth")
                         .contentType(MediaType.APPLICATION_JSON)

@@ -196,6 +196,30 @@ class ApiClient {
     return _asMap(res);
   }
 
+  Future<Map<String, dynamic>> clientAuth(
+      String phoneNumber, String deviceId) async {
+    final res = await _send('POST', '/client/auth',
+        body: {'phoneNumber': phoneNumber, 'deviceId': deviceId}, auth: false);
+    return _asMap(res);
+  }
+
+  Future<Map<String, dynamic>> clientContractByPhone(String phoneE164) async {
+    final res = await _send(
+        'GET', '/client/contract/${Uri.encodeComponent(phoneE164)}');
+    return _asMap(res);
+  }
+
+  Future<Map<String, dynamic>> clientInitiatePayment(
+      Map<String, dynamic> body) async {
+    final res = await _send('POST', '/client/payments/initiate', body: body);
+    return _asMap(res);
+  }
+
+  Future<Map<String, dynamic>> clientPaymentStatus(String paymentId) async {
+    final res = await _send('GET', '/client/payments/$paymentId/status');
+    return _asMap(res);
+  }
+
   Future<Map<String, dynamic>> refresh(String refreshToken) async {
     final res = await _send('POST', '/auth/refresh',
         body: {'refreshToken': refreshToken}, auth: false);

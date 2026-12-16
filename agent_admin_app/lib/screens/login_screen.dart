@@ -1,10 +1,18 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../api/api_config.dart';
+import '../api/api_exception.dart';
 import '../auth/session.dart';
+import '../util/format.dart';
 import '../widgets/async_view.dart';
 
+/// Unified PayPulse login screen.
+///
+/// * Default public view renders ONLY the client phone-number login with the
+///   PayPulse logo and a single **"Make Payment"** CTA button — zero visible
+///   staff/admin links, toggles, or hints.
+/// * Tapping/clicking the PayPulse logo 4 times within 3 seconds reveals the
+///   hidden Staff / Admin credential sign-in form.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -13,43 +21,82 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final _formKey = GlobalKey<FormState>();
+  final _clientFormKey = GlobalKey<FormState>();
+  final _staffFormKey = GlobalKey<FormState>();
+
+  final _phoneController = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
 
-  bool _isClient = false;
+  bool _showStaffLogin = false;
   bool _busy = false;
   bool _obscurePassword = true;
   String? _error;
 
-  @override
-  void initState() {
-    super.initState();
-    if (kIsWeb && Uri.base.queryParameters['mode'] == 'client') {
-      _isClient = true;
-    }
-  }
+  DateTime? _firstLogoTapAt;
+  int _logoTapCount = 0;
 
   @override
   void dispose() {
+    _phoneController.dispose();
     _email.dispose();
     _password.dispose();
     super.dispose();
   }
 
-  Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
+  void _handleLogoTap() {
+    final now = DateTime.now();
+    if (_firstLogoTapAt == null ||
+        now.difference(_firstLogoTapAt!) > const Duration(seconds: 3)) {
+      _firstLogoTapAt = now;
+      _logoTapCount = 1;
+      return;
+    }
+    _logoTapCount++;
+    if (_logoTapCount >= 4) {
+      setState(() {
+        _showStaffLogin = true;
+        _error = null;
+        _logoTapCount = 0;
+        _firstLogoTapAt = null;
+        _email.clear();
+        _password.clear();
+      });
+    }
+  }
+
+  Future<void> _submitClient() async {
+    if (!_clientFormKey.currentState!.validate()) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      if (_isClient) {
-        await Session.instance
-            .loginCustomer(_email.text.trim(), _password.text.trim());
-      } else {
-        await Session.instance.login(_email.text.trim(), _password.text);
+      await Session.instance.loginClientPhone(_phoneController.text.trim());
+    } on ApiException catch (e) {
+      if (mounted) {
+        final msg = (e.status == 401 || e.status == 403 || e.status == 404)
+            ? 'No active plan found for this number. Please check the number or contact support.'
+            : e.message;
+        setState(() => _error = msg);
       }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = describeError(e));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _submitStaff() async {
+    if (!_staffFormKey.currentState!.validate()) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await Session.instance.login(_email.text.trim(), _password.text);
     } catch (e) {
       if (mounted) {
         setState(() => _error = describeError(e));
@@ -107,6 +154,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (!_showStaffLogin) {
+      return _buildClientView(context);
+    }
     return Scaffold(
       body: LayoutBuilder(
         builder: (context, constraints) {
@@ -118,7 +168,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 Expanded(
                   flex: 6,
                   child: _FormPane(
-                    form: _buildForm(context),
+                    form: _buildStaffForm(context),
                     onConfigureEndpoint: _editBaseUrl,
                   ),
                 ),
@@ -126,7 +176,7 @@ class _LoginScreenState extends State<LoginScreen> {
             );
           }
           return _FormPane(
-            form: _buildForm(context, showCompactBrand: true),
+            form: _buildStaffForm(context, showCompactBrand: true),
             onConfigureEndpoint: _editBaseUrl,
           );
         },
@@ -134,10 +184,109 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  Widget _buildForm(BuildContext context, {bool showCompactBrand = false}) {
+  Widget _buildClientView(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Form(
+                key: _clientFormKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: GestureDetector(
+                        key: const Key('paypulse_logo_trigger'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _handleLogoTap,
+                        child: Column(
+                          children: [
+                            const _PayPulseMark(size: 64),
+                            const SizedBox(height: 14),
+                            Text(
+                              'PayPulse',
+                              style: theme.textTheme.headlineSmall?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.3,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Enter your registered mobile number to view your device balance and make a payment.',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 28),
+                    TextFormField(
+                      key: const Key('client_phone_field'),
+                      controller: _phoneController,
+                      keyboardType: TextInputType.phone,
+                      autofillHints: const [AutofillHints.telephoneNumber],
+                      textInputAction: TextInputAction.done,
+                      onFieldSubmitted: (_) => _busy ? null : _submitClient(),
+                      decoration: const InputDecoration(
+                        labelText: 'Mobile Number',
+                        hintText: '077 123 4567 or +263 77 123 4567',
+                        prefixIcon: Icon(Icons.phone_outlined),
+                      ),
+                      validator: (v) {
+                        if (normalizeZimbabwePhone(v ?? '') == null) {
+                          return 'Enter a valid Zimbabwean mobile number (e.g. 077... or +263 77...)';
+                        }
+                        return null;
+                      },
+                    ),
+                    if (_error != null) ...[
+                      const SizedBox(height: 16),
+                      _ErrorBox(message: _error!),
+                    ],
+                    const SizedBox(height: 20),
+                    SizedBox(
+                      height: 50,
+                      child: FilledButton.icon(
+                        key: const Key('client_make_payment_btn'),
+                        onPressed: _busy ? null : _submitClient,
+                        icon: _busy
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.payments_outlined),
+                        label: Text(
+                          _busy ? 'Checking Plan…' : 'Make Payment',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStaffForm(BuildContext context, {bool showCompactBrand = false}) {
     final theme = Theme.of(context);
     return Form(
-      key: _formKey,
+      key: _staffFormKey,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -154,77 +303,42 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 28),
+            const SizedBox(height: 24),
           ],
           Text(
-            _isClient ? 'Client Sign in' : 'Sign in to PayPulse',
+            'Sign in to PayPulse',
             style: theme.textTheme.headlineSmall
                 ?.copyWith(fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 6),
           Text(
-            _isClient
-                ? 'Use your National ID as username and your registered phone number as password to check your balance and pay via Pesepay.'
-                : 'Enter your staff credentials to manage contracts, devices, and collections.',
+            'Enter your staff credentials to manage contracts, devices, and collections.',
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
-          const SizedBox(height: 20),
-          SegmentedButton<bool>(
-            segments: const [
-              ButtonSegment<bool>(
-                value: false,
-                label: Text('Staff'),
-                icon: Icon(Icons.badge_outlined),
-              ),
-              ButtonSegment<bool>(
-                value: true,
-                label: Text('Client'),
-                icon: Icon(Icons.person_outline),
-              ),
-            ],
-            selected: {_isClient},
-            onSelectionChanged: _busy
-                ? null
-                : (sel) => setState(() {
-                      _isClient = sel.first;
-                      _error = null;
-                      _email.clear();
-                      _password.clear();
-                    }),
-          ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 24),
           TextFormField(
             controller: _email,
-            keyboardType: _isClient
-                ? TextInputType.text
-                : TextInputType.emailAddress,
-            autofillHints: _isClient
-                ? const [AutofillHints.username]
-                : const [AutofillHints.email],
+            keyboardType: TextInputType.emailAddress,
+            autofillHints: const [AutofillHints.email],
             textInputAction: TextInputAction.next,
-            decoration: InputDecoration(
-              labelText: _isClient ? 'National ID' : 'Work email',
-              hintText: _isClient ? '63-1234567A42' : 'name@company.co.zw',
+            decoration: const InputDecoration(
+              labelText: 'Work email',
+              hintText: 'name@company.co.zw',
             ),
-            validator: (v) => (v == null || v.trim().isEmpty)
-                ? (_isClient ? 'Enter your National ID' : 'Enter your email')
-                : null,
+            validator: (v) =>
+                (v == null || v.trim().isEmpty) ? 'Enter your email' : null,
           ),
           const SizedBox(height: 16),
           TextFormField(
             controller: _password,
             obscureText: _obscurePassword,
-            keyboardType: _isClient ? TextInputType.phone : TextInputType.text,
-            autofillHints: _isClient
-                ? const [AutofillHints.telephoneNumber]
-                : const [AutofillHints.password],
+            autofillHints: const [AutofillHints.password],
             textInputAction: TextInputAction.done,
-            onFieldSubmitted: (_) => _submit(),
+            onFieldSubmitted: (_) => _submitStaff(),
             decoration: InputDecoration(
-              labelText: _isClient ? 'Phone number' : 'Password',
-              hintText: _isClient ? '+263771234567 or 0771234567' : null,
+              labelText: 'Password',
               suffixIcon: IconButton(
                 tooltip: _obscurePassword ? 'Show' : 'Hide',
                 onPressed: () =>
@@ -234,43 +348,18 @@ class _LoginScreenState extends State<LoginScreen> {
                     : Icons.visibility_off_outlined),
               ),
             ),
-            validator: (v) => (v == null || v.isEmpty)
-                ? (_isClient
-                    ? 'Enter your phone number'
-                    : 'Enter your password')
-                : null,
+            validator: (v) =>
+                (v == null || v.isEmpty) ? 'Enter your password' : null,
           ),
           if (_error != null) ...[
             const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.errorContainer,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(Icons.error_outline,
-                      size: 18, color: theme.colorScheme.onErrorContainer),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      _error!,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onErrorContainer,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            _ErrorBox(message: _error!),
           ],
           const SizedBox(height: 24),
           SizedBox(
             height: 46,
             child: FilledButton(
-              onPressed: _busy ? null : _submit,
+              onPressed: _busy ? null : _submitStaff,
               child: _busy
                   ? const SizedBox(
                       width: 18,
@@ -278,6 +367,54 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Text('Sign in'),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: _busy
+                  ? null
+                  : () => setState(() {
+                        _showStaffLogin = false;
+                        _error = null;
+                      }),
+              icon: const Icon(Icons.arrow_back, size: 18),
+              label: const Text('Back to client payment'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ErrorBox extends StatelessWidget {
+  const _ErrorBox({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.errorContainer,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.error_outline,
+              size: 18, color: theme.colorScheme.onErrorContainer),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onErrorContainer,
+              ),
             ),
           ),
         ],
