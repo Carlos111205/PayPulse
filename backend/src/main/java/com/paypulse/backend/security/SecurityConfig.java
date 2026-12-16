@@ -81,9 +81,9 @@ public class SecurityConfig {
                         // --- auth ---
                         .requestMatchers("/api/v1/auth/login", "/api/v1/auth/refresh").permitAll()
                         .requestMatchers("/api/v1/customer/auth/login").permitAll()
-                        .requestMatchers("/api/v1/client/login").permitAll()
+                        .requestMatchers("/api/v1/client/auth", "/api/v1/client/login").permitAll()
                         .requestMatchers("/api/v1/customer/**").hasRole("CUSTOMER")
-                        .requestMatchers("/api/v1/client/**").hasAnyRole("CUSTOMER", "ADMIN", "FIELD_AGENT")
+                        .requestMatchers("/api/v1/client/**").hasAnyRole("CLIENT", "CUSTOMER")
                         // --- public server signing keys (public keys are not secret; the DPC
                         //     and tools pin/refresh them from here) ---
                         .requestMatchers("/api/v1/public/**").permitAll()

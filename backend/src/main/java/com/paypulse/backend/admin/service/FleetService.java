@@ -1,5 +1,6 @@
 package com.paypulse.backend.admin.service;
 
+import com.paypulse.backend.common.crypto.PiiCrypto;
 import com.paypulse.backend.common.error.ApiException;
 import com.paypulse.backend.common.error.ErrorCode;
 import com.paypulse.backend.common.money.CurrencyCode;
@@ -8,6 +9,8 @@ import com.paypulse.backend.contract.domain.ContractStatus;
 import com.paypulse.backend.contract.domain.InstallmentSchedule;
 import com.paypulse.backend.contract.repo.ContractRepository;
 import com.paypulse.backend.contract.repo.InstallmentScheduleRepository;
+import com.paypulse.backend.customer.domain.Customer;
+import com.paypulse.backend.customer.service.NationalIdNormalizer;
 import com.paypulse.backend.device.domain.Device;
 import com.paypulse.backend.device.domain.DeviceCommand;
 import com.paypulse.backend.device.domain.DeviceEvent;
@@ -17,6 +20,7 @@ import com.paypulse.backend.payment.domain.PaymentTransaction;
 import com.paypulse.backend.payment.repo.PaymentTransactionRepository;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.Predicate;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -43,6 +47,7 @@ public class FleetService {
     private final DeviceCommandRepository deviceCommandRepository;
     private final DeviceEventRepository deviceEventRepository;
     private final Clock clock;
+    private final PiiCrypto piiCrypto;
 
     public FleetService(ContractRepository contractRepository,
                         InstallmentScheduleRepository installmentScheduleRepository,
@@ -50,12 +55,25 @@ public class FleetService {
                         DeviceCommandRepository deviceCommandRepository,
                         DeviceEventRepository deviceEventRepository,
                         Clock clock) {
+        this(contractRepository, installmentScheduleRepository, paymentTransactionRepository,
+                deviceCommandRepository, deviceEventRepository, clock, null);
+    }
+
+    @Autowired
+    public FleetService(ContractRepository contractRepository,
+                        InstallmentScheduleRepository installmentScheduleRepository,
+                        PaymentTransactionRepository paymentTransactionRepository,
+                        DeviceCommandRepository deviceCommandRepository,
+                        DeviceEventRepository deviceEventRepository,
+                        Clock clock,
+                        PiiCrypto piiCrypto) {
         this.contractRepository = contractRepository;
         this.installmentScheduleRepository = installmentScheduleRepository;
         this.paymentTransactionRepository = paymentTransactionRepository;
         this.deviceCommandRepository = deviceCommandRepository;
         this.deviceEventRepository = deviceEventRepository;
         this.clock = clock;
+        this.piiCrypto = piiCrypto;
     }
 
     /** Fleet search filters; every field is optional. */
@@ -102,11 +120,16 @@ public class FleetService {
             if (q != null && !q.isEmpty()) {
                 Join<Object, Object> customer = root.join("customer");
                 String like = "%" + q + "%";
-                predicates.add(cb.or(
-                        cb.like(cb.lower(root.get("contractReference")), like),
-                        cb.like(cb.lower(customer.get("fullName")), like),
-                        cb.like(cb.lower(customer.get("phoneNumber")), like),
-                        cb.like(device.get("imei1"), like)));
+                List<Predicate> textMatches = new ArrayList<>();
+                textMatches.add(cb.like(cb.lower(root.get("contractReference")), like));
+                textMatches.add(cb.like(cb.lower(customer.get("fullName")), like));
+                textMatches.add(cb.like(cb.lower(customer.get("phoneNumber")), like));
+                textMatches.add(cb.like(device.get("imei1"), like));
+                String blind = safeBlindIndex(filter.query());
+                if (blind != null) {
+                    textMatches.add(cb.equal(customer.get("nationalIdBlindIndex"), blind));
+                }
+                predicates.add(cb.or(textMatches.toArray(new Predicate[0])));
             }
             return cb.and(predicates.toArray(new Predicate[0]));
         };
@@ -125,7 +148,12 @@ public class FleetService {
                                   String lockStatus, String lockReason, Instant temporaryUnlockUntil,
                                   boolean consentLocation, Integer batteryLevel, String osVersion,
                                   String dpcVersion, Instant lastHeartbeatAt,
-                                  String customerName, String customerPhone, String customerNationalId,
+                                  UUID customerId, String customerName, String customerPhone,
+                                  String customerAltPhone, String customerAddress,
+                                  String guarantorName, String guarantorPhone,
+                                  String customerNationalId, boolean hasIdDocument,
+                                  String idDocumentFilename, String idDocumentContentType,
+                                  String idDocumentSha256, Instant idDocumentUploadedAt,
                                   String agentName) {
     }
 
@@ -172,6 +200,9 @@ public class FleetService {
                     device.getLastHeartbeatAt()));
         }
 
+        Customer customer = c.getCustomer();
+        byte[] idData = customer.getIdDocumentData();
+        boolean hasIdDoc = idData != null && idData.length > 0;
         ContractSummary summary = new ContractSummary(
                 c.getId(), c.getContractReference(), c.getStatus().name(), c.getCurrency().isoCode(),
                 c.getTotalPrice(), c.getDepositPaid(), c.getFinancedAmount(), c.getPrincipalBalance(),
@@ -180,10 +211,37 @@ public class FleetService {
                 device.getLockStatus() == null ? null : device.getLockStatus().name(), device.getLockReason(),
                 device.getTemporaryUnlockUntil(), device.isConsentLocation(), device.getBatteryLevel(),
                 device.getOsVersion(), device.getDpcVersion(), device.getLastHeartbeatAt(),
-                c.getCustomer().getFullName(), c.getCustomer().getPhoneNumber(),
-                c.getCustomer().getNationalIdNumber(), c.getAgent().getFullName());
+                customer.getId(), customer.getFullName(), customer.getPhoneNumber(),
+                customer.getAltPhoneNumber(), customer.getResidentialAddress(),
+                customer.getGuarantorName(), customer.getGuarantorPhone(),
+                safeDecryptNationalId(customer.getNationalIdNumber()),
+                hasIdDoc, customer.getIdDocumentFilename(), customer.getIdDocumentContentType(),
+                customer.getIdDocumentSha256(), customer.getIdDocumentUploadedAt(),
+                c.getAgent().getFullName());
 
         return new Detail(summary, schedule, payments, commands, events, locations);
+    }
+
+    private String safeBlindIndex(String raw) {
+        if (piiCrypto == null || raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return piiCrypto.blindIndex(NationalIdNormalizer.normalize(raw));
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private String safeDecryptNationalId(String stored) {
+        if (piiCrypto == null || stored == null || stored.isBlank()) {
+            return stored == null ? "" : stored;
+        }
+        try {
+            return piiCrypto.decrypt(stored);
+        } catch (RuntimeException ignored) {
+            return stored;
+        }
     }
 
     private static FleetRow toRow(Contract c) {

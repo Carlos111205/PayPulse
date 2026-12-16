@@ -5,6 +5,9 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 
+import java.time.Instant;
+import java.util.UUID;
+
 /**
  * Loan customer / device end-user. The national ID is stored as AES-GCM
  * ciphertext with a deterministic HMAC blind index for lookups.
@@ -39,6 +42,24 @@ public class Customer extends BaseEntity {
 
     @Column(name = "id_document_url")
     private String idDocumentUrl;
+
+    @Column(name = "id_document_data")
+    private byte[] idDocumentData;
+
+    @Column(name = "id_document_content_type")
+    private String idDocumentContentType;
+
+    @Column(name = "id_document_filename")
+    private String idDocumentFilename;
+
+    @Column(name = "id_document_sha256")
+    private String idDocumentSha256;
+
+    @Column(name = "id_document_uploaded_at")
+    private Instant idDocumentUploadedAt;
+
+    @Column(name = "id_document_uploaded_by")
+    private UUID idDocumentUploadedBy;
 
     @Column(name = "selfie_url")
     private String selfieUrl;
@@ -116,6 +137,54 @@ public class Customer extends BaseEntity {
 
     public void setIdDocumentUrl(String idDocumentUrl) {
         this.idDocumentUrl = idDocumentUrl;
+    }
+
+    public byte[] getIdDocumentData() {
+        return idDocumentData;
+    }
+
+    public void setIdDocumentData(byte[] idDocumentData) {
+        this.idDocumentData = idDocumentData;
+    }
+
+    public String getIdDocumentContentType() {
+        return idDocumentContentType;
+    }
+
+    public void setIdDocumentContentType(String idDocumentContentType) {
+        this.idDocumentContentType = idDocumentContentType;
+    }
+
+    public String getIdDocumentFilename() {
+        return idDocumentFilename;
+    }
+
+    public void setIdDocumentFilename(String idDocumentFilename) {
+        this.idDocumentFilename = idDocumentFilename;
+    }
+
+    public String getIdDocumentSha256() {
+        return idDocumentSha256;
+    }
+
+    public void setIdDocumentSha256(String idDocumentSha256) {
+        this.idDocumentSha256 = idDocumentSha256;
+    }
+
+    public Instant getIdDocumentUploadedAt() {
+        return idDocumentUploadedAt;
+    }
+
+    public void setIdDocumentUploadedAt(Instant idDocumentUploadedAt) {
+        this.idDocumentUploadedAt = idDocumentUploadedAt;
+    }
+
+    public UUID getIdDocumentUploadedBy() {
+        return idDocumentUploadedBy;
+    }
+
+    public void setIdDocumentUploadedBy(UUID idDocumentUploadedBy) {
+        this.idDocumentUploadedBy = idDocumentUploadedBy;
     }
 
     public String getSelfieUrl() {

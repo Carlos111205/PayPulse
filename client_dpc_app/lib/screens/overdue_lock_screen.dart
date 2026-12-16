@@ -196,11 +196,11 @@ class OverdueLockScreen extends ConsumerWidget {
                                   context,
                                   ref,
                                   contract,
-                                  defaultTitle: 'Pay Now to Unlock',
+                                  defaultTitle: 'Pay Now',
                                 ),
                         icon: const Icon(Icons.lock_open_rounded, size: 24),
                         label: const Text(
-                          'Pay Now to Unlock',
+                          'Pay Now',
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w900,

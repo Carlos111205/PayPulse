@@ -2,10 +2,11 @@ import 'dart:convert';
 
 import 'package:client_dpc_app/api/device_api_client.dart';
 import 'package:client_dpc_app/api/models.dart';
+import 'package:client_dpc_app/main_client.dart';
 import 'package:client_dpc_app/native/dpc_bridge.dart';
 import 'package:client_dpc_app/screens/client_dashboard_screen.dart';
+import 'package:client_dpc_app/screens/client_login_screen.dart';
 import 'package:client_dpc_app/screens/contract_completed_screen.dart';
-import 'package:client_dpc_app/screens/login_screen.dart';
 import 'package:client_dpc_app/screens/overdue_lock_screen.dart';
 import 'package:client_dpc_app/state/client_state.dart';
 import 'package:flutter/material.dart';
@@ -150,7 +151,7 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     final bridge = _SpyDpcBridge();
     final mockHttp = MockClient((req) async {
-      if (req.url.path == '/api/v1/client/login') {
+      if (req.url.path == '/api/v1/client/auth') {
         final body = jsonDecode(req.body) as Map<String, dynamic>;
         expect(body['phoneNumber'], '+263771234567');
         expect(body['deviceId'], 'HW-ANDROID-9988');
@@ -199,7 +200,7 @@ void main() {
           home: Consumer(
             builder: (context, ref, _) {
               final s = ref.watch(clientStateProvider);
-              if (!s.isAuthenticated) return const LoginScreen();
+              if (!s.isAuthenticated) return const ClientLoginScreen();
               if (s.effectiveStatus == 'OVERDUE') {
                 return const OverdueLockScreen();
               }
@@ -263,7 +264,7 @@ void main() {
           200,
         );
       }
-      if (req.url.path == '/api/v1/payments/initiate') {
+      if (req.url.path == '/api/v1/client/payments/initiate') {
         return http.Response(
           jsonEncode(<String, dynamic>{
             'paymentId': 'pay-1',
@@ -274,7 +275,7 @@ void main() {
           201,
         );
       }
-      if (req.url.path == '/api/v1/payments/pay-1/status') {
+      if (req.url.path == '/api/v1/client/payments/pay-1/status') {
         return http.Response(
           jsonEncode(<String, dynamic>{
             'paymentId': 'pay-1',
@@ -455,5 +456,60 @@ void main() {
     expect(notifier.state.effectiveStatus, 'OVERDUE');
     expect(notifier.state.clockTamperDetected, isTrue);
     expect(bridge.startKioskCalls, greaterThan(0));
+  });
+
+  testWidgets('ClientOnlyApp exposes only client routes and neutral error without admin hints',
+      (tester) async {
+    expect(
+      ClientRoutes.builders.keys.toSet(),
+      equals(<String>{'/login', '/dashboard', '/lock', '/completed'}),
+    );
+
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final bridge = _SpyDpcBridge();
+    final mockHttp = MockClient((req) async {
+      if (req.url.path == '/api/v1/client/auth') {
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'detail': 'No active plan found for this number. Please check the number or contact support.',
+          }),
+          401,
+        );
+      }
+      return http.Response('{}', 404);
+    });
+
+    final api = DeviceApiClient(bridge: bridge, httpClient: mockHttp);
+    final notifier = ClientStateNotifier(bridge: bridge, api: api);
+    await notifier.bootstrap();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dpcBridgeProvider.overrideWithValue(bridge),
+          deviceApiClientProvider.overrideWithValue(api),
+          clientStateProvider.overrideWith((_) => notifier),
+        ],
+        child: const MaterialApp(home: ClientLoginScreen()),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('My Device Plan'), findsOneWidget);
+    expect(find.text('View My Balance'), findsOneWidget);
+    expect(find.textContaining('Admin'), findsNothing);
+    expect(find.textContaining('Staff'), findsNothing);
+    expect(find.textContaining('Agent activation'), findsNothing);
+
+    await tester.enterText(
+        find.byKey(const Key('client_phone_field')), '0770000099');
+    await tester.tap(find.byKey(const Key('client_login_button')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+          'No active plan found for this number. Please check the number or contact support.'),
+      findsOneWidget,
+    );
   });
 }

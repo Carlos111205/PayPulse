@@ -1,5 +1,5 @@
 import 'package:client_dpc_app/api/device_api_client.dart';
-import 'package:client_dpc_app/main.dart';
+import 'package:client_dpc_app/main_admin.dart';
 import 'package:client_dpc_app/native/dpc_bridge.dart';
 import 'package:client_dpc_app/screens/enrollment_screen.dart';
 import 'package:client_dpc_app/state/device_controller.dart';

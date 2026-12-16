@@ -230,7 +230,7 @@ class ClientStateNotifier extends StateNotifier<ClientState> {
     final normalized = normalizeZimbabwePhone(rawPhone);
     if (normalized == null) {
       state = state.copyWith(
-        error: 'Enter a valid Zimbabwean mobile number (e.g. +263 77... or 077...)',
+        error: 'Please enter a valid mobile number (e.g. 077 123 4567 or +263 77 123 4567).',
       );
       return false;
     }
@@ -242,7 +242,7 @@ class ClientStateNotifier extends StateNotifier<ClientState> {
 
     if (candidateDeviceId.isEmpty) {
       state = state.copyWith(
-        error: 'Unable to determine device hardware ID. Re-try or enter Device ID.',
+        error: 'No active plan found for this number. Please check the number or contact support.',
       );
       return false;
     }
@@ -265,10 +265,21 @@ class ClientStateNotifier extends StateNotifier<ClientState> {
 
       await refreshContract();
       return true;
-    } catch (e) {
+    } on ApiException catch (e) {
+      final friendly = (e.statusCode == 401 ||
+              e.statusCode == 403 ||
+              e.statusCode == 404)
+          ? 'No active plan found for this number. Please check the number or contact support.'
+          : e.message;
       state = state.copyWith(
         busy: false,
-        error: e.toString(),
+        error: friendly,
+      );
+      return false;
+    } catch (_) {
+      state = state.copyWith(
+        busy: false,
+        error: 'Unable to connect right now. Please check your data connection and try again.',
       );
       return false;
     }

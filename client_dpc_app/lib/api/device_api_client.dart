@@ -200,7 +200,7 @@ class DeviceApiClient {
   }) async {
     final response = await _send(
       'POST',
-      '/api/v1/client/login',
+      '/api/v1/client/auth',
       sign: false,
       body: <String, dynamic>{
         'phoneNumber': phoneNumber,
@@ -236,7 +236,7 @@ class DeviceApiClient {
   }) async {
     final response = await _send(
       'POST',
-      '/api/v1/payments/initiate',
+      '/api/v1/client/payments/initiate',
       sign: false,
       headers: <String, String>{'Authorization': 'Bearer $accessToken'},
       body: <String, dynamic>{
@@ -259,7 +259,7 @@ class DeviceApiClient {
   }) async {
     final response = await _send(
       'GET',
-      '/api/v1/payments/$paymentId/status',
+      '/api/v1/client/payments/$paymentId/status',
       sign: false,
       headers: <String, String>{'Authorization': 'Bearer $accessToken'},
     );

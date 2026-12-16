@@ -47,6 +47,9 @@ import java.util.UUID;
 public class CustomerPortalService {
 
     public static final String ROLE_CUSTOMER = "CUSTOMER";
+    public static final String ROLE_CLIENT = "CLIENT";
+    private static final String CLIENT_AUTH_MISMATCH_MSG =
+            "No active plan found for this number. Please check the number or contact support.";
 
     private final CustomerRepository customerRepository;
     private final ContractRepository contractRepository;
@@ -165,6 +168,7 @@ public class CustomerPortalService {
      * Frictionless phone-only client login bound to the enrolled physical device.
      * Normalizes the Zimbabwe mobile number to E.164 ({@code +263...}) and verifies
      * that a matching financing contract exists whose device matches {@code deviceId}.
+     * Only queries financing contracts — never allows staff/admin accounts.
      */
     @Transactional(readOnly = true)
     public ClientLoginResult clientLogin(String phoneNumber, String deviceId) {
@@ -174,18 +178,17 @@ public class CustomerPortalService {
         }
         List<Contract> phoneContracts = findContractsByPhone(e164);
         if (phoneContracts.isEmpty()) {
-            throw new ApiException(ErrorCode.UNAUTHORIZED, "No financing contract found for this mobile number");
+            throw new ApiException(ErrorCode.UNAUTHORIZED, CLIENT_AUTH_MISMATCH_MSG);
         }
         Contract matched = phoneContracts.stream()
                 .filter(c -> matchesDeviceIdentifier(c.getDevice(), deviceId))
                 .findFirst()
-                .orElseThrow(() -> new ApiException(ErrorCode.UNAUTHORIZED,
-                        "This phone number is not bound to this device"));
+                .orElseThrow(() -> new ApiException(ErrorCode.UNAUTHORIZED, CLIENT_AUTH_MISMATCH_MSG));
 
         Customer customer = matched.getCustomer();
         Device device = matched.getDevice();
         String clientToken = jwtService.issueClientToken(
-                customer.getId(), e164, customer.getFullName(), ROLE_CUSTOMER, device.getId());
+                customer.getId(), e164, customer.getFullName(), ROLE_CLIENT, device.getId());
         ClientContractView view = toClientContractView(matched, e164);
         long ttl = Math.max(jwtService.accessTtlSeconds(), 30L * 24 * 3600);
         return new ClientLoginResult(
@@ -193,16 +196,19 @@ public class CustomerPortalService {
                 e164, matched.getId(), device.getId(), view.status(), view.serverEpochMillis());
     }
 
+    private static boolean isClientRole(String actorRole) {
+        return ROLE_CLIENT.equalsIgnoreCase(actorRole) || ROLE_CUSTOMER.equalsIgnoreCase(actorRole);
+    }
+
     @Transactional(readOnly = true)
     public ClientContractView clientContractByPhone(UUID actorId, String actorRole, String phoneParam) {
         String e164 = toE164Zimbabwe(phoneParam);
         List<Contract> contracts = findContractsByPhone(e164);
         if (contracts.isEmpty()) {
-            throw new ApiException(ErrorCode.NOT_FOUND, "No financing contract found for this mobile number");
+            throw new ApiException(ErrorCode.NOT_FOUND, CLIENT_AUTH_MISMATCH_MSG);
         }
         Contract selected = contracts.get(0);
-        if (ROLE_CUSTOMER.equalsIgnoreCase(actorRole)
-                && !selected.getCustomer().getId().equals(actorId)) {
+        if (isClientRole(actorRole) && !selected.getCustomer().getId().equals(actorId)) {
             throw new ApiException(ErrorCode.FORBIDDEN, "You do not have access to this contract");
         }
         return toClientContractView(selected, e164);
@@ -214,8 +220,7 @@ public class CustomerPortalService {
                                                                    String payerEmail, String preferredGateway) {
         Contract contract = contractRepository.findById(contractId)
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "Contract not found"));
-        if (ROLE_CUSTOMER.equalsIgnoreCase(actorRole)
-                && !contract.getCustomer().getId().equals(actorId)) {
+        if (isClientRole(actorRole) && !contract.getCustomer().getId().equals(actorId)) {
             throw new ApiException(ErrorCode.FORBIDDEN, "You do not have access to this contract");
         }
         if (contract.getPrincipalBalance().signum() <= 0) {
@@ -236,8 +241,7 @@ public class CustomerPortalService {
     public PaymentStatusView checkUnifiedPaymentStatus(UUID actorId, String actorRole, UUID paymentId) {
         PaymentTransaction tx = paymentTransactionRepository.findById(paymentId)
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "Payment not found"));
-        if (ROLE_CUSTOMER.equalsIgnoreCase(actorRole)
-                && !tx.getContract().getCustomer().getId().equals(actorId)) {
+        if (isClientRole(actorRole) && !tx.getContract().getCustomer().getId().equals(actorId)) {
             throw new ApiException(ErrorCode.FORBIDDEN, "You do not have access to this payment");
         }
         if (tx.getStatus() == PaymentStatus.PENDING && tx.getPollUrl() != null && !tx.getPollUrl().isBlank()) {

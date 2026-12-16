@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -512,6 +513,55 @@ class ApiClient {
       'q': q,
     });
     return res is String ? res : jsonEncode(res);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Customer KYC & Fraud Traceability (Admin + Field Agent)
+  // ---------------------------------------------------------------------------
+
+  Future<Map<String, dynamic>> uploadCustomerIdDocument(
+    String customerId, {
+    required String fileName,
+    required String contentType,
+    required Uint8List bytes,
+  }) async {
+    final res = await _send(
+      'POST',
+      '/agent/customers/${Uri.encodeComponent(customerId)}/id-document',
+      body: <String, dynamic>{
+        'fileName': fileName,
+        'contentType': contentType,
+        'base64Data': base64Encode(bytes),
+      },
+    );
+    return _asMap(res);
+  }
+
+  Future<Uint8List> fetchCustomerIdDocumentBytes(String customerId) async {
+    final uri =
+        _uri('/agent/customers/${Uri.encodeComponent(customerId)}/id-document');
+    final resp = await _raw('GET', uri, _headers(auth: true), null);
+    if (resp.statusCode >= 200 && resp.statusCode < 300) {
+      return resp.bodyBytes;
+    }
+    throw _problem(resp);
+  }
+
+  Future<Map<String, dynamic>> customerKycTrace(String customerId) async {
+    final res = await _send(
+      'GET',
+      '/agent/customers/${Uri.encodeComponent(customerId)}/kyc',
+    );
+    return _asMap(res);
+  }
+
+  Future<List<Map<String, dynamic>>> traceCustomers(String query) async {
+    final res = await _send(
+      'GET',
+      '/agent/customers/trace',
+      query: <String, dynamic>{'q': query},
+    );
+    return _asList(res);
   }
 
   // ---------------------------------------------------------------------------

@@ -8,6 +8,7 @@ import 'package:agent_admin_app/main.dart';
 import 'package:agent_admin_app/screens/admin_screen.dart';
 import 'package:agent_admin_app/screens/customer_portal_screen.dart';
 import 'package:agent_admin_app/util/format.dart';
+import 'package:agent_admin_app/widgets/customer_kyc_card.dart';
 
 class _FakeCustomerApiClient extends ApiClient {
   _FakeCustomerApiClient(super.session, this.portfolioResponse);
@@ -15,6 +16,36 @@ class _FakeCustomerApiClient extends ApiClient {
 
   @override
   Future<Map<String, dynamic>> customerPortfolio() async => portfolioResponse;
+
+  @override
+  Future<Map<String, dynamic>> customerKycTrace(String customerId) async => {
+        'customerId': customerId,
+        'fullName': 'Carlos Chirenda',
+        'nationalIdNumber': '63-1234567A42',
+        'phoneNumber': '0774664666',
+        'residentialAddress': 'Harare, Zimbabwe',
+        'guarantorName': 'Jane Chirenda',
+        'guarantorPhone': '+263771112223',
+        'idDocument': {
+          'customerId': customerId,
+          'hasIdDocument': true,
+          'fileName': 'nat_id.pdf',
+          'contentType': 'application/pdf',
+          'sizeBytes': 1024,
+          'sha256': 'abcd1234',
+          'uploadedAt': '2026-12-16T09:00:00Z',
+        },
+        'contracts': [
+          {
+            'contractReference': 'PP-PDZ7UT',
+            'imei1': '351234567890123',
+            'serialNumber': 'SN-001',
+            'lockStatus': 'ACTIVE',
+            'latitude': -17.8252,
+            'longitude': 31.0335,
+          },
+        ],
+      };
 }
 
 void main() {
@@ -119,5 +150,36 @@ void main() {
     expect(find.text('PayPulse Client Portal'), findsOneWidget);
     expect(find.text('Contract PP-PDZ7UT'), findsOneWidget);
     expect(find.text('Pay with Pesepay'), findsOneWidget);
+  });
+
+  testWidgets('CustomerKycCard renders National ID trace, SHA-256, GPS, and upload action',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({
+      'accessToken': 'jwt-agent-1',
+      'role': 'FIELD_AGENT',
+      'fullName': 'Agent One',
+      'email': 'agent1@paypulse.dev',
+    });
+    await Session.instance.init();
+    Session.instance.api = _FakeCustomerApiClient(Session.instance, {});
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: CustomerKycCard(
+              customerId: 'ae2c1c77-2426-4545-ad26-a143540be211',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Client Identity & Fraud Trace'), findsOneWidget);
+    expect(find.text('63-1234567A42'), findsOneWidget);
+    expect(find.text('abcd1234'), findsOneWidget);
+    expect(find.text('351234567890123'), findsOneWidget);
+    expect(find.text('Replace National ID'), findsOneWidget);
   });
 }

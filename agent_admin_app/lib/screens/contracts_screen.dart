@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../auth/session.dart';
+import '../util/file_picker.dart';
 import '../util/format.dart';
 import '../widgets/async_view.dart';
 import '../widgets/common.dart';
+import '../widgets/customer_kyc_card.dart';
 
 class ContractsScreen extends StatelessWidget {
   const ContractsScreen({super.key});
@@ -61,6 +63,7 @@ class _CreateContractTabState extends State<_CreateContractTab> {
   final _consentVersion = TextEditingController();
 
   DateTime? _firstDueDate;
+  PickedDocument? _selectedIdDoc;
   bool _busy = false;
   List<Map<String, dynamic>> _plans = const [];
   String? _selectedPlanId;
@@ -158,13 +161,30 @@ class _CreateContractTabState extends State<_CreateContractTab> {
 
     try {
       final created = await Session.instance.api.createContract(body);
+      final customerId = J.strOrNull(created['customerId']);
+      String message =
+          'Contract ${J.str(created['contractReference'], '')} created.';
+      if (_selectedIdDoc != null && customerId != null) {
+        try {
+          await Session.instance.api.uploadCustomerIdDocument(
+            customerId,
+            fileName: _selectedIdDoc!.fileName,
+            contentType: _selectedIdDoc!.contentType,
+            bytes: _selectedIdDoc!.bytes,
+          );
+          message = '$message National ID uploaded.';
+        } catch (uploadErr) {
+          message =
+              '$message Note: ID upload failed (${describeError(uploadErr)}).';
+        }
+      }
       if (!mounted) return;
       setState(() {
         _created = created;
+        _selectedIdDoc = null;
         _busy = false;
       });
-      showMessage(context,
-          'Contract ${J.str(created['contractReference'], '')} created.');
+      showMessage(context, message);
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
@@ -209,6 +229,34 @@ class _CreateContractTabState extends State<_CreateContractTab> {
                   _field(_residentialAddress, 'Residential address'),
                   _field(_guarantorName, 'Guarantor name'),
                   _field(_guarantorPhone, 'Guarantor phone'),
+                  const Divider(height: 20),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _selectedIdDoc == null
+                              ? 'National ID copy (JPG, PNG, WEBP, or PDF for fraud prevention)'
+                              : 'Attached: ${_selectedIdDoc!.fileName} (${(_selectedIdDoc!.bytes.length / 1024).toStringAsFixed(1)} KB)',
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      OutlinedButton.icon(
+                        key: const Key('attach_national_id_btn'),
+                        onPressed: _busy
+                            ? null
+                            : () async {
+                                final doc = await pickIdDocument();
+                                if (doc != null && mounted) {
+                                  setState(() => _selectedIdDoc = doc);
+                                }
+                              },
+                        icon: const Icon(Icons.badge_outlined),
+                        label: Text(_selectedIdDoc == null
+                            ? 'Upload National ID'
+                            : 'Change file'),
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ),
@@ -304,6 +352,12 @@ class _CreateContractTabState extends State<_CreateContractTab> {
             if (_created != null) ...[
               const SizedBox(height: 16),
               _ContractSummaryCard(contract: _created!),
+              if (J.strOrNull(_created!['customerId']) != null) ...[
+                const SizedBox(height: 12),
+                CustomerKycCard(
+                  customerId: J.str(_created!['customerId']),
+                ),
+              ],
             ],
           ],
         ),
@@ -362,14 +416,45 @@ class _LookupTab extends StatefulWidget {
 
 class _LookupTabState extends State<_LookupTab> {
   final _ref = TextEditingController();
+  final _traceQuery = TextEditingController();
   bool _busy = false;
+  bool _tracing = false;
   Object? _error;
   Map<String, dynamic>? _contract;
+  List<Map<String, dynamic>> _tracedCustomers = const [];
 
   @override
   void dispose() {
     _ref.dispose();
+    _traceQuery.dispose();
     super.dispose();
+  }
+
+  Future<void> _trace() async {
+    final q = _traceQuery.text.trim();
+    if (q.isEmpty) {
+      showMessage(context, 'Enter a National ID, phone, name, or IMEI.', error: true);
+      return;
+    }
+    setState(() {
+      _tracing = true;
+      _error = null;
+    });
+    try {
+      final results = await Session.instance.api.traceCustomers(q);
+      if (!mounted) return;
+      setState(() {
+        _tracedCustomers = results;
+        _tracing = false;
+      });
+      if (results.isEmpty) {
+        showMessage(context, 'No matching client records found.');
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _tracing = false);
+      showMessage(context, describeError(e), error: true);
+    }
   }
 
   Future<void> _lookup() async {
@@ -521,7 +606,49 @@ class _LookupTabState extends State<_LookupTab> {
                 ],
               ),
             ),
+            if (J.strOrNull(_contract!['customerId']) != null)
+              CustomerKycCard(
+                customerId: J.str(_contract!['customerId']),
+              ),
           ],
+          SectionCard(
+            title: 'Client Fraud Trace & National ID Upload',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        key: const Key('trace_client_field'),
+                        controller: _traceQuery,
+                        onSubmitted: (_) => _trace(),
+                        decoration: const InputDecoration(
+                          labelText: 'National ID, Phone, Name, IMEI, or Contract Ref',
+                          prefixIcon: Icon(Icons.person_search),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    FilledButton.icon(
+                      key: const Key('trace_client_button'),
+                      onPressed: _tracing ? null : _trace,
+                      icon: const Icon(Icons.search),
+                      label: Text(_tracing ? 'Searching…' : 'Trace Client'),
+                    ),
+                  ],
+                ),
+                for (final t in _tracedCustomers) ...[
+                  const SizedBox(height: 12),
+                  CustomerKycCard(
+                    customerId: J.str(t['customerId']),
+                    initialTrace: t,
+                  ),
+                ],
+              ],
+            ),
+          ),
         ],
       ),
     );

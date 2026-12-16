@@ -4,6 +4,7 @@ import '../auth/session.dart';
 import '../util/format.dart';
 import '../widgets/async_view.dart';
 import '../widgets/common.dart';
+import '../widgets/customer_kyc_card.dart';
 
 class FleetDetailScreen extends StatefulWidget {
   const FleetDetailScreen({
@@ -132,6 +133,11 @@ class _FleetDetailScreenState extends State<FleetDetailScreen> {
           children: [
             _summary(),
             _actions(),
+            if (J.strOrNull(J.map(_detail['contract'])['customerId']) != null)
+              CustomerKycCard(
+                customerId: J.str(J.map(_detail['contract'])['customerId']),
+                onUploaded: _load,
+              ),
             _schedule(),
             _payments(),
             _commands(),

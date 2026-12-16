@@ -94,7 +94,9 @@ public class AgentContractController {
             UUID deviceId,
             String deviceImei,
             UUID customerId,
-            String customerName) {
+            String customerName,
+            boolean hasIdDocument,
+            String idDocumentSha256) {
     }
 
     @PostMapping
@@ -144,6 +146,9 @@ public class AgentContractController {
                 c.getDevice().getId(),
                 c.getDevice().getImei1(),
                 c.getCustomer().getId(),
-                c.getCustomer().getFullName());
+                c.getCustomer().getFullName(),
+                c.getCustomer().getIdDocumentData() != null
+                        && c.getCustomer().getIdDocumentData().length > 0,
+                c.getCustomer().getIdDocumentSha256());
     }
 }
