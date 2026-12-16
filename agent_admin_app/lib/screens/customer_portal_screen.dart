@@ -149,11 +149,11 @@ class _CustomerPortalScreenState extends State<CustomerPortalScreen> {
           };
         }
       });
-      if (status == 'SUCCESS') {
+      if (status == 'PAID' || status == 'SUCCESS') {
         _pollTimer?.cancel();
         showMessage(context, 'Payment confirmed! Your account has been updated.');
         await _load();
-      } else if (status == 'FAILED') {
+      } else if (status == 'FAILED' || status == 'CANCELLED' || status == 'EXPIRED') {
         _pollTimer?.cancel();
         showMessage(context, 'Payment was not completed ($status).', error: true);
       } else if (!silent) {
@@ -310,7 +310,7 @@ class _CustomerPortalScreenState extends State<CustomerPortalScreen> {
               ),
               KeyValue(
                 label: 'Next due date',
-                value: Fmt.isoDate(c['nextDueDate']),
+                value: Fmt.date(c['nextDueDate']),
               ),
               if (!isSettled) ...[
                 const Divider(height: 24),
@@ -430,7 +430,7 @@ class _CustomerPortalScreenState extends State<CustomerPortalScreen> {
                     for (final s in installments)
                       [
                         J.str(s['installmentNumber']),
-                        Fmt.isoDate(s['dueDate']),
+                        Fmt.date(s['dueDate']),
                         Fmt.money(s['amount'], currency),
                         Fmt.money(s['amountPaid'], currency),
                         J.str(s['status']),
