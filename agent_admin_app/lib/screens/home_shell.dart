@@ -29,23 +29,36 @@ class _HomeShellState extends State<HomeShell> {
 
   List<_NavItem> _items() {
     final session = Session.instance;
-    final items = <_NavItem>[
-      _NavItem('Dashboard', Icons.dashboard_outlined, Icons.dashboard,
-          () => const DashboardScreen()),
-      _NavItem('Contracts', Icons.description_outlined, Icons.description,
-          () => const ContractsScreen()),
-      _NavItem('Fleet', Icons.devices_other_outlined, Icons.devices_other,
-          () => const FleetScreen()),
-      _NavItem('Payments', Icons.payments_outlined, Icons.payments,
-          () => const PaymentsScreen()),
-      _NavItem('Reports', Icons.bar_chart_outlined, Icons.bar_chart,
-          () => const ReportsScreen()),
-    ];
+    final items = <_NavItem>[];
+    if (session.canViewReports) {
+      items.add(_NavItem('Dashboard', Icons.dashboard_outlined, Icons.dashboard,
+          () => const DashboardScreen()));
+    }
+    if (session.isAdmin || session.role == 'FIELD_AGENT') {
+      items.add(_NavItem('Contracts', Icons.description_outlined,
+          Icons.description, () => const ContractsScreen()));
+    }
+    if (session.isAdmin) {
+      items.add(_NavItem('Fleet', Icons.devices_other_outlined,
+          Icons.devices_other, () => const FleetScreen()));
+    }
+    if (session.isAdmin || session.role == 'FIELD_AGENT') {
+      items.add(_NavItem('Payments', Icons.payments_outlined, Icons.payments,
+          () => const PaymentsScreen()));
+    }
+    if (session.canViewReports) {
+      items.add(_NavItem('Reports', Icons.bar_chart_outlined, Icons.bar_chart,
+          () => const ReportsScreen()));
+    }
     if (session.isAdmin) {
       items.add(_NavItem('Admin', Icons.admin_panel_settings_outlined,
           Icons.admin_panel_settings, () => const AdminScreen()));
       items.add(_NavItem('Audit', Icons.history_outlined, Icons.history,
           () => const AuditScreen()));
+    }
+    if (items.isEmpty) {
+      items.add(_NavItem('Contracts', Icons.description_outlined,
+          Icons.description, () => const ContractsScreen()));
     }
     return items;
   }

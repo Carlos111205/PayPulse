@@ -4,6 +4,7 @@ import com.paypulse.backend.common.config.PayPulseProperties;
 import com.paypulse.backend.common.crypto.PiiCrypto;
 import com.paypulse.backend.common.error.ApiException;
 import com.paypulse.backend.common.error.ErrorCode;
+import com.paypulse.backend.common.error.ValidationException;
 import com.paypulse.backend.contract.domain.Contract;
 import com.paypulse.backend.contract.domain.ContractStatus;
 import com.paypulse.backend.contract.domain.FinancingPlan;
@@ -177,7 +178,13 @@ public class ContractProvisioningService {
     }
 
     private Device resolveDevice(CreateContractCommand cmd) {
-        String imei = ImeiUtil.normalize(cmd.deviceImei());
+        String imei;
+        try {
+            imei = ImeiUtil.normalize(cmd.deviceImei());
+        } catch (IllegalArgumentException ex) {
+            throw new ValidationException(ErrorCode.VALIDATION_ERROR.defaultTitle(),
+                    List.of(new ValidationException.FieldError("deviceImei", ex.getMessage())));
+        }
         if (imeiBlacklistRepository.existsByImei(imei)) {
             throw new ApiException(ErrorCode.IMEI_BLACKLISTED, "IMEI is blacklisted: " + imei);
         }

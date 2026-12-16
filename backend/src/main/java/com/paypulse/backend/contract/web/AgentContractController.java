@@ -1,7 +1,9 @@
 package com.paypulse.backend.contract.web;
 
 import com.paypulse.backend.contract.domain.Contract;
+import com.paypulse.backend.contract.domain.FinancingPlan;
 import com.paypulse.backend.contract.repo.ContractRepository;
+import com.paypulse.backend.contract.repo.FinancingPlanRepository;
 import com.paypulse.backend.contract.service.ContractProvisioningService;
 import com.paypulse.backend.common.error.ApiException;
 import com.paypulse.backend.common.error.ErrorCode;
@@ -22,11 +24,12 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /**
- * Agent-facing contract API: create a financing contract and read it back.
- * Both the admin and field-agent roles may use these endpoints.
+ * Agent-facing contract API: create a financing contract, list active plans,
+ * and look up existing contracts. Both ADMIN and FIELD_AGENT roles may use these endpoints.
  */
 @RestController
 @RequestMapping("/api/v1/agent/contracts")
@@ -34,11 +37,27 @@ public class AgentContractController {
 
     private final ContractProvisioningService provisioningService;
     private final ContractRepository contractRepository;
+    private final FinancingPlanRepository planRepository;
 
     public AgentContractController(ContractProvisioningService provisioningService,
-                                   ContractRepository contractRepository) {
+                                   ContractRepository contractRepository,
+                                   FinancingPlanRepository planRepository) {
         this.provisioningService = provisioningService;
         this.contractRepository = contractRepository;
+        this.planRepository = planRepository;
+    }
+
+    public record PlanSummary(UUID id, String name, BigDecimal depositPercent, BigDecimal markupPercent,
+                              int termInstallments, String frequency, String currency) {
+        static PlanSummary of(FinancingPlan p) {
+            return new PlanSummary(p.getId(), p.getName(), p.getDepositPercent(), p.getMarkupPercent(),
+                    p.getTermInstallments(), p.getFrequency().name(), p.getCurrency().isoCode());
+        }
+    }
+
+    @GetMapping("/plans")
+    public List<PlanSummary> activePlans() {
+        return planRepository.findByActiveTrue().stream().map(PlanSummary::of).toList();
     }
 
     public record CreateContractRequest(

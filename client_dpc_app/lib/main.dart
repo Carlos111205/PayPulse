@@ -1,63 +1,103 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'screens/client_dashboard_screen.dart';
+import 'screens/contract_completed_screen.dart';
 import 'screens/diagnostics_screen.dart';
 import 'screens/enrollment_screen.dart';
 import 'screens/events_screen.dart';
 import 'screens/home_screen.dart';
+import 'screens/login_screen.dart';
+import 'screens/overdue_lock_screen.dart';
 import 'screens/pay_screen.dart';
+import 'state/client_state.dart';
 import 'state/device_controller.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const PayPulseApp());
+  runApp(const ProviderScope(child: PayPulseApp()));
 }
 
-class PayPulseApp extends StatefulWidget {
+class PayPulseApp extends ConsumerStatefulWidget {
   const PayPulseApp({super.key});
 
   @override
-  State<PayPulseApp> createState() => _PayPulseAppState();
+  ConsumerState<PayPulseApp> createState() => _PayPulseAppState();
 }
 
-class _PayPulseAppState extends State<PayPulseApp> {
-  final DeviceController _controller = DeviceController();
+class _PayPulseAppState extends ConsumerState<PayPulseApp> {
+  final DeviceController _legacyController = DeviceController();
+  bool _agentEnrollmentMode = false;
 
   @override
   void initState() {
     super.initState();
-    _controller.bootstrap();
+    Future.microtask(() async {
+      await ref.read(clientStateProvider.notifier).bootstrap();
+      await _legacyController.bootstrap();
+    });
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _legacyController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final clientState = ref.watch(clientStateProvider);
+
     return MaterialApp(
       title: 'PayPulse',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0B6E4F)),
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0B57D0)),
         useMaterial3: true,
       ),
-      home: ListenableBuilder(
-        listenable: _controller,
+      home: _buildHome(clientState),
+    );
+  }
+
+  Widget _buildHome(ClientState clientState) {
+    if (_agentEnrollmentMode) {
+      return ListenableBuilder(
+        listenable: _legacyController,
         builder: (context, _) {
-          if (!_controller.ready) {
+          if (!_legacyController.ready) {
             return const Scaffold(
               body: Center(child: CircularProgressIndicator()),
             );
           }
-          if (!_controller.enrolled) {
-            return EnrollmentScreen(controller: _controller);
+          if (!_legacyController.enrolled) {
+            return EnrollmentScreen(controller: _legacyController);
           }
-          return HomeShell(controller: _controller);
+          return HomeShell(controller: _legacyController);
         },
-      ),
-    );
+      );
+    }
+
+    if (!clientState.initialized) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (!clientState.isAuthenticated) {
+      return LoginScreen(
+        onOpenTokenEnrollment: () =>
+            setState(() => _agentEnrollmentMode = true),
+      );
+    }
+
+    switch (clientState.effectiveStatus) {
+      case 'COMPLETED':
+        return const ContractCompletedScreen();
+      case 'OVERDUE':
+        return const OverdueLockScreen();
+      default:
+        return const ClientDashboardScreen();
+    }
   }
 }
 

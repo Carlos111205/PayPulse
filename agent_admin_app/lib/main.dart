@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'api/api_client.dart';
 import 'api/api_config.dart';
 import 'auth/session.dart';
+import 'screens/customer_portal_screen.dart';
 import 'screens/home_shell.dart';
 import 'screens/login_screen.dart';
 
@@ -17,25 +18,42 @@ Future<void> main() async {
 class PayPulseApp extends StatelessWidget {
   const PayPulseApp({super.key});
 
+  ThemeData _buildTheme(Brightness brightness) {
+    final scheme = ColorScheme.fromSeed(
+      seedColor: const Color(0xFF0F3D6E),
+      brightness: brightness,
+    );
+    final borderColor = brightness == Brightness.dark
+        ? Colors.white.withValues(alpha: 0.12)
+        : Colors.black.withValues(alpha: 0.12);
+    return ThemeData(
+      colorScheme: scheme,
+      useMaterial3: true,
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: borderColor),
+        ),
+      ),
+      cardTheme: CardThemeData(
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: borderColor),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final colorScheme = ColorScheme.fromSeed(
-      seedColor: const Color(0xFF1565C0),
-    );
     return MaterialApp(
-      title: 'PayPulse Console',
+      title: 'PayPulse',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: colorScheme,
-        useMaterial3: true,
-      ),
-      darkTheme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF1565C0),
-          brightness: Brightness.dark,
-        ),
-        useMaterial3: true,
-      ),
+      theme: _buildTheme(Brightness.light),
+      darkTheme: _buildTheme(Brightness.dark),
       themeMode: ThemeMode.system,
       home: const AuthGate(),
     );
@@ -53,6 +71,9 @@ class AuthGate extends StatelessWidget {
       listenable: session,
       builder: (context, _) {
         if (session.isAuthenticated) {
+          if (session.isCustomer) {
+            return const CustomerPortalScreen();
+          }
           return const HomeShell();
         }
         return const LoginScreen();

@@ -3,6 +3,7 @@ package com.paypulse.backend.lifecycle;
 import com.paypulse.backend.common.config.PayPulseProperties;
 import com.paypulse.backend.common.crypto.PemUtil;
 import com.paypulse.backend.common.crypto.ServerSigningService;
+import com.paypulse.backend.common.error.ApiException;
 import com.paypulse.backend.contract.domain.Contract;
 import com.paypulse.backend.contract.domain.ContractStatus;
 import com.paypulse.backend.contract.domain.InstallmentSchedule;
@@ -10,6 +11,7 @@ import com.paypulse.backend.contract.domain.InstallmentStatus;
 import com.paypulse.backend.contract.repo.ContractRepository;
 import com.paypulse.backend.contract.repo.InstallmentScheduleRepository;
 import com.paypulse.backend.contract.service.ContractProvisioningService;
+import com.paypulse.backend.customer.service.CustomerPortalService;
 import com.paypulse.backend.device.domain.Device;
 import com.paypulse.backend.device.domain.DeviceCommand;
 import com.paypulse.backend.device.domain.LockStatus;
@@ -49,10 +51,11 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * The §13 end-to-end scenario, driven entirely through the real service layer on
- * a real PostgreSQL + Redis (Testcontainers):
+ * a real PostgreSQL database:
  *
  * <pre>
  *   provision (PENDING_PROVISIONING)
@@ -77,6 +80,7 @@ class FullLifecycleIT extends AbstractIntegrationTest {
     @Autowired ServerSigningService signingService;
     @Autowired LedgerService ledgerService;
     @Autowired LedgerReconciliationService ledgerReconciliationService;
+    @Autowired CustomerPortalService customerPortalService;
     @Autowired PayPulseProperties properties;
 
     @Autowired ContractRepository contractRepository;
@@ -185,6 +189,10 @@ class FullLifecycleIT extends AbstractIntegrationTest {
         List<InstallmentSchedule> schedule =
                 installmentScheduleRepository.findByContractIdOrderByInstallmentNumberAsc(contractId);
         assertThat(schedule).allSatisfy(s -> assertThat(s.getStatus()).isEqualTo(InstallmentStatus.PAID));
+
+        assertThat(deviceCommandRepository.findByDeviceIdOrderByIssuedAtDesc(deviceId))
+                .extracting(DeviceCommand::getType)
+                .contains(DeviceCommandService.TYPE_PERMANENT_RELEASE);
     }
 
     @Test
@@ -216,6 +224,83 @@ class FullLifecycleIT extends AbstractIntegrationTest {
                 c.kid(),
                 canonicalCommand(c).getBytes(StandardCharsets.UTF_8),
                 c.signature())).as("command %s signature", c.type()).isTrue());
+    }
+
+    @Test
+    void customerCanSignInWithNationalIdAndPhoneNumber() {
+        UUID agentId = ensureAgent();
+        String imei = luhnImei();
+        UUID contractId = provision(imei, agentId);
+
+        CustomerPortalService.LoginResult login =
+                customerPortalService.login("631234567A42", "0771000001");
+        assertThat(login.accessToken()).isNotBlank();
+
+        CustomerPortalService.PortfolioView portfolio =
+                customerPortalService.portfolio(login.customerId());
+        assertThat(portfolio.contracts())
+                .extracting(CustomerPortalService.ContractView::id)
+                .contains(contractId);
+    }
+
+    @Test
+    void clientCanLoginWithPhoneOnlyAndTracksCompletion() throws Exception {
+        UUID agentId = ensureAgent();
+        String imei = luhnImei();
+        String phone = "+263779988776";
+        Contract created = provisioningService.create(new ContractProvisioningService.CreateContractCommand(
+                "Phone Client",
+                "63-9988776Z42",
+                phone,
+                null,
+                "Bulawayo, Zimbabwe",
+                "Guarantor Two",
+                "+263789988776",
+                imei,
+                "SN-" + imei,
+                "Samsung A05",
+                "Samsung",
+                new BigDecimal("100.00"),
+                STARTER_PLAN_ID,
+                Instant.now().plus(Duration.ofDays(5)),
+                "v1"), agentId);
+        UUID contractId = created.getId();
+        UUID deviceId = deviceRepository.findByImei1(imei).orElseThrow().getId();
+
+        EnrollmentService.IssuedEnrollmentToken issued = enrollmentService.issue(contractId);
+        enrollmentService.redeem(new EnrollmentService.RedeemCommand(
+                issued.token(), ecPublicKeyPem(), null, null, "Android 14", "1.0.0"));
+
+        // Mismatched device identifier is rejected.
+        assertThatThrownBy(() -> customerPortalService.clientLogin("0779988776", "WRONG-HW-ID"))
+                .isInstanceOf(ApiException.class);
+
+        // Matching device identifier issues persistent JWT and normalizes phone to +263...
+        CustomerPortalService.ClientLoginResult login =
+                customerPortalService.clientLogin("0779988776", "SN-" + imei);
+        assertThat(login.accessToken()).isNotBlank();
+        assertThat(login.phoneE164()).isEqualTo("+263779988776");
+        assertThat(login.deviceId()).isEqualTo(deviceId);
+
+        CustomerPortalService.ClientContractView activeView = customerPortalService.clientContractByPhone(
+                login.customerId(), CustomerPortalService.ROLE_CUSTOMER, "0779988776");
+        assertThat(activeView.status()).isEqualTo("ACTIVE");
+        assertThat(activeView.uninstallAllowed()).isFalse();
+        assertThat(activeView.remainingBalance()).isGreaterThan(BigDecimal.ZERO);
+        assertThat(activeView.remainingWeeks()).isGreaterThan(0);
+
+        // Full payoff transitions client view to COMPLETED with uninstallAllowed = true.
+        BigDecimal financed = contractRepository.findById(contractId).orElseThrow().getFinancedAmount();
+        String ref = "IT-CLIENT-" + UUID.randomUUID().toString().substring(0, 8);
+        createPendingPayment(contractId, ref, financed);
+        paymentService.handleWebhook(paidWebhook(ref, financed));
+
+        CustomerPortalService.ClientContractView completedView = customerPortalService.clientContractByPhone(
+                login.customerId(), CustomerPortalService.ROLE_CUSTOMER, "+263779988776");
+        assertThat(completedView.status()).isEqualTo("COMPLETED");
+        assertThat(completedView.uninstallAllowed()).isTrue();
+        assertThat(completedView.remainingBalance()).isEqualByComparingTo("0.00");
+        assertThat(completedView.remainingWeeks()).isZero();
     }
 
     // ------------------------------------------------------------------ helpers

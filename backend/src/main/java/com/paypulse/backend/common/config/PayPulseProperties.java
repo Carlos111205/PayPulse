@@ -19,9 +19,9 @@ public record PayPulseProperties(
         @DefaultValue Policy policy,
         @DefaultValue Devices devices,
         @DefaultValue Paynow paynow,
+        @DefaultValue Pesepay pesepay,
         @DefaultValue Sms sms,
         @DefaultValue Firebase firebase,
-        @DefaultValue Storage storage,
         @DefaultValue Security security) {
 
     public record Jwt(
@@ -72,6 +72,13 @@ public record PayPulseProperties(
             @DefaultValue("") String integrationKey) {
     }
 
+    public record Pesepay(
+            @DefaultValue("false") boolean enabled,
+            @DefaultValue("https://api.pesepay.com/api") String baseUrl,
+            @DefaultValue("") String integrationKey,
+            @DefaultValue("") String encryptionKey) {
+    }
+
     public record Sms(
             @DefaultValue("logging") String provider,
             @DefaultValue("") String apiUrl,
@@ -83,16 +90,6 @@ public record PayPulseProperties(
             @DefaultValue("false") boolean enabled,
             @DefaultValue("config/firebase/service-account.json") String serviceAccountPath,
             @DefaultValue("") String projectId) {
-    }
-
-    public record Storage(
-            @DefaultValue("http://localhost:9000") String endpoint,
-            @DefaultValue("us-east-1") String region,
-            @DefaultValue("minioadmin") String accessKey,
-            @DefaultValue("minioadmin") String secretKey,
-            @DefaultValue("paypulse-kyc") String bucketKyc,
-            @DefaultValue("paypulse-apk") String bucketApk,
-            @DefaultValue("true") boolean pathStyle) {
     }
 
     public record Security(

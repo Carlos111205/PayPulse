@@ -66,20 +66,32 @@ public class JwtService {
         }
     }
 
-    /** Mint an access token for a staff user. */
+    /** Mint an access token for a staff or customer user. */
     public String issueAccessToken(UUID userId, String email, String fullName, String role) {
+        return issueToken(userId, email, fullName, role, properties.jwt().accessTtlSeconds(), null);
+    }
+
+    /** Mint a persistent, device-bound JWT session token for a financing client. */
+    public String issueClientToken(UUID customerId, String phoneE164, String fullName, String role, UUID deviceId) {
+        long ttl = Math.max(properties.jwt().refreshTtlSeconds(), 30L * 24 * 3600);
+        return issueToken(customerId, phoneE164, fullName, role, ttl, deviceId);
+    }
+
+    private String issueToken(UUID userId, String email, String fullName, String role, long ttlSeconds, UUID deviceId) {
         Instant now = clock.instant();
-        Instant exp = now.plus(Duration.ofSeconds(properties.jwt().accessTtlSeconds()));
-        return Jwts.builder()
+        Instant exp = now.plus(Duration.ofSeconds(ttlSeconds));
+        var builder = Jwts.builder()
                 .issuer(properties.jwt().issuer())
                 .subject(userId.toString())
                 .claim(CLAIM_EMAIL, email)
                 .claim(CLAIM_NAME, fullName)
                 .claim(CLAIM_ROLE, role)
                 .issuedAt(Date.from(now))
-                .expiration(Date.from(exp))
-                .signWith(key)
-                .compact();
+                .expiration(Date.from(exp));
+        if (deviceId != null) {
+            builder.claim("deviceId", deviceId.toString());
+        }
+        return builder.signWith(key).compact();
     }
 
     /**

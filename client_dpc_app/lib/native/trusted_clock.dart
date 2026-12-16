@@ -31,7 +31,10 @@ class TrustedClock {
   bool get hasAnchor => _prefs.containsKey(_kAnchorServer);
 
   /// Persist a new anchor from a freshly verified server timestamp.
-  Future<void> updateAnchor(int serverEpochMillis) async {
+  Future<void> updateAnchor(
+    int serverEpochMillis, {
+    int? nextDueEpochMillis,
+  }) async {
     final elapsed = await _bridge.getElapsedRealtimeMillis();
     final wall = await _bridge.getWallClockMillis();
     final boot = await _bridge.getBootCount();
@@ -40,13 +43,33 @@ class TrustedClock {
     await _prefs.setInt(_kAnchorBoot, boot);
     await _prefs.setInt(_kAnchorWall, wall);
     await _raiseHighWater(serverEpochMillis);
+    try {
+      await _bridge.syncEncryptedTimestamp(
+        serverEpochMillis: serverEpochMillis,
+        nextDueEpochMillis: nextDueEpochMillis,
+      );
+    } catch (_) {
+      // Encrypted native store is unavailable in headless/mocked tests.
+    }
   }
 
   /// Compute the current trusted time (milliseconds since the Unix epoch).
   Future<int> trustedNowMillis() async {
+    int? encryptedTrusted;
+    try {
+      final enc = await _bridge.getEncryptedTimestamp();
+      final val = enc?['trustedEpochMillis'];
+      if (val is num) encryptedTrusted = val.toInt();
+    } catch (_) {
+      // Ignore missing native channel in desktop/widget tests.
+    }
+
     final server = _prefs.getInt(_kAnchorServer);
     if (server == null) {
-      return _bridge.getWallClockMillis();
+      final wall = await _bridge.getWallClockMillis();
+      return (encryptedTrusted != null && encryptedTrusted > wall)
+          ? encryptedTrusted
+          : wall;
     }
 
     final anchorElapsed = _prefs.getInt(_kAnchorElapsed) ?? 0;
@@ -67,6 +90,9 @@ class TrustedClock {
     final highWater = _prefs.getInt(_kHighWater) ?? 0;
     if (trusted < highWater) trusted = highWater;
     if (trusted < server) trusted = server;
+    if (encryptedTrusted != null && trusted < encryptedTrusted) {
+      trusted = encryptedTrusted;
+    }
 
     await _raiseHighWater(trusted);
     return trusted;

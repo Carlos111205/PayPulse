@@ -1,5 +1,7 @@
 package com.paypulse.dpc
 
+import android.app.Activity
+import android.app.ActivityManager
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.app.admin.DevicePolicyManager
@@ -10,6 +12,7 @@ import android.os.Build
 import android.os.UserManager
 import android.util.Log
 import com.paypulse.dpc.receiver.LockAlarmReceiver
+import com.paypulse.dpc.receiver.MyDeviceAdminReceiver
 import com.paypulse.dpc.receiver.PayPulseDeviceAdminReceiver
 
 /**
@@ -37,12 +40,38 @@ class DevicePolicyController(private val context: Context) {
     private val alarmManager: AlarmManager =
         context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
-    private val admin: ComponentName
+    private val primaryAdmin: ComponentName
+        get() = ComponentName(context, MyDeviceAdminReceiver::class.java)
+
+    private val legacyAdmin: ComponentName
         get() = ComponentName(context, PayPulseDeviceAdminReceiver::class.java)
 
-    fun isAdminActive(): Boolean = devicePolicyManager.isAdminActive(admin)
+    /** Resolves whichever registered DeviceAdminReceiver is active/Device Owner. */
+    val admin: ComponentName
+        get() = when {
+            devicePolicyManager.isAdminActive(primaryAdmin) -> primaryAdmin
+            devicePolicyManager.isAdminActive(legacyAdmin) -> legacyAdmin
+            else -> primaryAdmin
+        }
+
+    fun isAdminActive(): Boolean =
+        devicePolicyManager.isAdminActive(primaryAdmin) || devicePolicyManager.isAdminActive(legacyAdmin)
 
     fun isDeviceOwner(): Boolean = devicePolicyManager.isDeviceOwnerApp(context.packageName)
+
+    fun setUninstallBlocked(blocked: Boolean): Boolean {
+        if (!isAdminActive()) {
+            Log.i(TAG, "Device admin not active; skipping setUninstallBlocked($blocked)")
+            return false
+        }
+        return try {
+            devicePolicyManager.setUninstallBlocked(admin, context.packageName, blocked)
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "setUninstallBlocked($blocked) unavailable: ${e.message}")
+            false
+        }
+    }
 
     /** Apply the baseline policy set. No-op unless the app is an active admin. */
     fun applyPolicies() {
@@ -73,6 +102,83 @@ class DevicePolicyController(private val context: Context) {
             devicePolicyManager.lockNow()
         } catch (e: Exception) {
             Log.w(TAG, "lockNow failed: ${e.message}")
+        }
+    }
+
+    /**
+     * Activate Persistent Full-Screen Kiosk Lock Mode via Device Owner lock-task
+     * policy and Activity.startLockTask(). Blocks other apps, status bar, and
+     * system navigation while overdue.
+     */
+    fun startKioskLock(activity: Activity?, message: String?): Boolean {
+        if (!message.isNullOrBlank()) {
+            setLockMessage(message)
+        }
+        if (isDeviceOwner()) {
+            try {
+                devicePolicyManager.setLockTaskPackages(admin, arrayOf(context.packageName))
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    devicePolicyManager.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_NONE)
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "setLockTaskPackages/Features failed: ${e.message}")
+            }
+        }
+        if (activity == null) {
+            Log.w(TAG, "startKioskLock: no foreground Activity bound")
+            return false
+        }
+        return try {
+            activity.runOnUiThread {
+                try {
+                    activity.startLockTask()
+                } catch (e: Exception) {
+                    Log.w(TAG, "activity.startLockTask failed: ${e.message}")
+                }
+            }
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "startKioskLock dispatch failed: ${e.message}")
+            false
+        }
+    }
+
+    /** Exit Kiosk Lock Task mode immediately after overdue settlement confirmation. */
+    fun stopKioskLock(activity: Activity?): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isAdminActive()) {
+            try {
+                devicePolicyManager.setDeviceOwnerLockScreenInfo(admin, null)
+            } catch (e: Exception) {
+                Log.w(TAG, "Clearing lock-screen info failed: ${e.message}")
+            }
+        }
+        if (activity == null) return false
+        return try {
+            activity.runOnUiThread {
+                try {
+                    activity.stopLockTask()
+                } catch (e: Exception) {
+                    Log.i(TAG, "stopLockTask ignored (not locked): ${e.message}")
+                }
+            }
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "stopKioskLock dispatch failed: ${e.message}")
+            false
+        }
+    }
+
+    fun isInLockTaskMode(): Boolean {
+        return try {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
+            } else {
+                @Suppress("DEPRECATION")
+                am.isInLockTaskMode
+            }
+        } catch (e: Exception) {
+            false
         }
     }
 
@@ -153,20 +259,17 @@ class DevicePolicyController(private val context: Context) {
     }
 
     /**
-     * Permanently release the device on contract settlement (`PERMANENT_RELEASE`).
-     * Clears restrictions, unblocks uninstall, and releases Device Owner if held.
+     * Permanently release the device on contract settlement (`PERMANENT_RELEASE` / `COMPLETED`).
+     * Exits lock-task mode, clears restrictions, unblocks uninstall, and releases Device Owner if held.
      */
-    fun releaseDeviceOwner() {
+    fun releaseDeviceOwner(activity: Activity? = null) {
+        stopKioskLock(activity)
         cancelLockAlarm()
         if (!isAdminActive()) return
         clearUserRestriction(UserManager.DISALLOW_FACTORY_RESET)
         clearUserRestriction(UserManager.DISALLOW_SAFE_BOOT)
         clearUserRestriction(UserManager.DISALLOW_DEBUGGING_FEATURES)
-        try {
-            devicePolicyManager.setUninstallBlocked(admin, context.packageName, false)
-        } catch (e: Exception) {
-            Log.w(TAG, "setUninstallBlocked(false) failed: ${e.message}")
-        }
+        setUninstallBlocked(false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             try {
                 devicePolicyManager.setDeviceOwnerLockScreenInfo(admin, null)

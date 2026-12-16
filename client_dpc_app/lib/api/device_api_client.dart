@@ -192,6 +192,81 @@ class DeviceApiClient {
     return null;
   }
 
+  // -- Client Portal Auth, Dashboard Contract & Unified Payments -------------
+
+  Future<ClientSession> clientLogin({
+    required String phoneNumber,
+    required String deviceId,
+  }) async {
+    final response = await _send(
+      'POST',
+      '/api/v1/client/login',
+      sign: false,
+      body: <String, dynamic>{
+        'phoneNumber': phoneNumber,
+        'deviceId': deviceId,
+      },
+    );
+    _ensureSuccess(response);
+    return ClientSession.fromJson(_decodeMap(response.body));
+  }
+
+  Future<ClientContract> fetchClientContract({
+    required String phoneE164,
+    required String accessToken,
+  }) async {
+    final encoded = Uri.encodeComponent(phoneE164);
+    final response = await _send(
+      'GET',
+      '/api/v1/client/contract/$encoded',
+      sign: false,
+      headers: <String, String>{'Authorization': 'Bearer $accessToken'},
+    );
+    _ensureSuccess(response);
+    return ClientContract.fromJson(_decodeMap(response.body));
+  }
+
+  Future<PaymentInitiation> initiateUnifiedPayment({
+    required String accessToken,
+    required String contractId,
+    double? amount,
+    String? payerMsisdn,
+    String? payerEmail,
+    String? gateway,
+  }) async {
+    final response = await _send(
+      'POST',
+      '/api/v1/payments/initiate',
+      sign: false,
+      headers: <String, String>{'Authorization': 'Bearer $accessToken'},
+      body: <String, dynamic>{
+        'contractId': contractId,
+        if (amount != null && amount > 0) 'amount': amount,
+        if (payerMsisdn != null && payerMsisdn.isNotEmpty)
+          'payerMsisdn': payerMsisdn,
+        if (payerEmail != null && payerEmail.isNotEmpty)
+          'payerEmail': payerEmail,
+        if (gateway != null && gateway.isNotEmpty) 'gateway': gateway,
+      },
+    );
+    _ensureSuccess(response);
+    return PaymentInitiation.fromJson(_decodeMap(response.body));
+  }
+
+  Future<ClientPaymentStatus> fetchPaymentStatus({
+    required String accessToken,
+    required String paymentId,
+  }) async {
+    final response = await _send(
+      'GET',
+      '/api/v1/payments/$paymentId/status',
+      sign: false,
+      headers: <String, String>{'Authorization': 'Bearer $accessToken'},
+    );
+    _ensureSuccess(response);
+    return ClientPaymentStatus.fromJson(_decodeMap(response.body));
+  }
+
   // -- Internals -------------------------------------------------------------
 
   Future<http.Response> _send(
@@ -199,6 +274,7 @@ class DeviceApiClient {
     String path, {
     Object? body,
     bool sign = true,
+    Map<String, String>? headers,
   }) async {
     final uri = Uri.parse('$baseUrl$path');
     final bodyBytes =
@@ -207,6 +283,9 @@ class DeviceApiClient {
     final request = http.Request(method, uri);
     if (body != null) {
       request.headers['Content-Type'] = 'application/json; charset=utf-8';
+    }
+    if (headers != null) {
+      request.headers.addAll(headers);
     }
 
     if (sign) {

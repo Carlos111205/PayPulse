@@ -18,8 +18,17 @@ void main() {
     await tester.pumpWidget(const PayPulseApp());
     await tester.pump();
 
+    expect(find.text('Sign in to PayPulse'), findsOneWidget);
     expect(find.text('Sign in'), findsOneWidget);
-    expect(find.text('Dev login: admin@paypulse.dev'), findsOneWidget);
+    expect(find.text('Work email'), findsOneWidget);
+    expect(find.text('Password'), findsOneWidget);
+
+    await tester.tap(find.text('Client'));
+    await tester.pump();
+
+    expect(find.text('Client Sign in'), findsOneWidget);
+    expect(find.text('National ID'), findsOneWidget);
+    expect(find.text('Phone number'), findsOneWidget);
   });
 
   test('Fmt helpers format money, percent, and dates safely', () {

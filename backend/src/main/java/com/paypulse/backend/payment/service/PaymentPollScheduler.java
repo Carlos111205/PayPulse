@@ -54,6 +54,10 @@ public class PaymentPollScheduler {
 
     @Scheduled(fixedDelayString = "PT60S", initialDelayString = "PT30S")
     @SchedulerLock(name = "payment-poll-scheduler", lockAtMostFor = "PT4M", lockAtLeastFor = "PT10S")
+    public void runScheduled() {
+        pollPendingPayments();
+    }
+
     public int pollPendingPayments() {
         Instant now = clock.instant();
         Instant minCreated = now.minus(MIN_AGE_BEFORE_POLL);

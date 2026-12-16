@@ -7,13 +7,13 @@ import '../widgets/common.dart';
 import 'fleet_detail_screen.dart';
 
 const List<String> _statusOptions = [
+  'PENDING_PROVISIONING',
   'ACTIVE',
-  'OVERDUE',
+  'WARNING',
   'LOCKED',
-  'PENDING',
-  'COMPLETED',
+  'UNLOCKED_PERMANENT',
+  'CLOSED',
   'DEFAULTED',
-  'CANCELLED',
 ];
 
 class FleetScreen extends StatefulWidget {

@@ -48,7 +48,6 @@ CI (`.github/workflows/`) must run:
 - **Java:** `OWASP Dependency-Check` on the backend; `mvn versions:display-dependency-updates`
   for visibility into outdated dependencies.
 - **Flutter/Dart:** `flutter pub outdated` on `client_dpc_app` and `agent_admin_app`.
-- **Containers:** image scanning for `docker/` services (Postgres, Redis, MinIO, backend).
 - **Secret scanning:** a secret scanner across the repo **and** commit history (fail the build on
   any detected credential). No secrets in the repo, ever; CI secrets come from the CI secret store.
 

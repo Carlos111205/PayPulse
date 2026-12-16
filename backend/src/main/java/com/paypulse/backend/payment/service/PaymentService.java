@@ -20,6 +20,7 @@ import com.paypulse.backend.payment.domain.PaymentTransaction;
 import com.paypulse.backend.payment.domain.WebhookEvent;
 import com.paypulse.backend.payment.gateway.PaymentGateway;
 import com.paypulse.backend.payment.gateway.PaynowGateway;
+import com.paypulse.backend.payment.gateway.PesepayGateway;
 import com.paypulse.backend.payment.repo.PaymentTransactionRepository;
 import com.paypulse.backend.payment.repo.WebhookEventRepository;
 import org.slf4j.Logger;
@@ -63,7 +64,8 @@ public class PaymentService {
     private final LedgerService ledgerService;
     private final LockStateMachine lockStateMachine;
     private final DeviceCommandService deviceCommandService;
-    private final PaynowGateway gateway;
+    private final PaynowGateway paynowGateway;
+    private final PesepayGateway pesepayGateway;
     private final PayPulseProperties properties;
     private final ObjectMapper objectMapper;
     private final Clock clock;
@@ -76,7 +78,8 @@ public class PaymentService {
                           LedgerService ledgerService,
                           LockStateMachine lockStateMachine,
                           DeviceCommandService deviceCommandService,
-                          PaynowGateway gateway,
+                          PaynowGateway paynowGateway,
+                          PesepayGateway pesepayGateway,
                           PayPulseProperties properties,
                           ObjectMapper objectMapper,
                           Clock clock) {
@@ -88,7 +91,8 @@ public class PaymentService {
         this.ledgerService = ledgerService;
         this.lockStateMachine = lockStateMachine;
         this.deviceCommandService = deviceCommandService;
-        this.gateway = gateway;
+        this.paynowGateway = paynowGateway;
+        this.pesepayGateway = pesepayGateway;
         this.properties = properties;
         this.objectMapper = objectMapper;
         this.clock = clock;
@@ -101,6 +105,12 @@ public class PaymentService {
 
     @Transactional
     public InitiatedPayment initiate(UUID contractId, Money amount, String payerEmail, String payerMsisdn) {
+        return initiate(contractId, amount, payerEmail, payerMsisdn, null);
+    }
+
+    @Transactional
+    public InitiatedPayment initiate(UUID contractId, Money amount, String payerEmail, String payerMsisdn,
+                                     String preferredGateway) {
         if (!amount.isPositive()) {
             throw new ApiException(ErrorCode.VALIDATION_ERROR, "Payment amount must be positive");
         }
@@ -110,26 +120,35 @@ public class PaymentService {
             throw new CurrencyMismatchException(amount.currency(), contract.getCurrency());
         }
 
+        PaymentGateway active = (preferredGateway != null && !preferredGateway.isBlank())
+                ? gatewayFor(preferredGateway)
+                : activeGateway();
         String reference = contract.getContractReference() + "-" + shortId();
         PaymentTransaction tx = new PaymentTransaction();
         tx.setId(UUID.randomUUID());
         tx.setContract(contract);
         tx.setAmount(amount.amount());
         tx.setCurrency(amount.currency());
-        tx.setGateway(gateway.name());
+        tx.setGateway(active.name());
         tx.setGatewayReference(reference);
         tx.setStatus(PaymentStatus.PENDING);
         tx.setPayerMsisdn(payerMsisdn);
         paymentRepository.save(tx);
 
-        String baseUrl = properties.baseUrl();
-        PaymentGateway.InitiateResult result = gateway.initiate(new PaymentGateway.InitiateRequest(
+        String baseUrl = properties.baseUrl().replaceAll("/+$", "");
+        boolean isPesepay = PesepayGateway.NAME.equals(active.name());
+        String returnUrl = isPesepay ? baseUrl + "/" : baseUrl + "/payments/return";
+        String resultUrl = isPesepay
+                ? baseUrl + "/api/v1/payments/webhook/pesepay"
+                : baseUrl + "/api/v1/payments/webhook/paynow";
+
+        PaymentGateway.InitiateResult result = active.initiate(new PaymentGateway.InitiateRequest(
                 reference,
                 amount,
                 "PayPulse " + contract.getContractReference(),
                 payerEmail,
-                baseUrl + "/payments/return",
-                baseUrl + "/api/v1/payments/webhook/paynow"));
+                returnUrl,
+                resultUrl));
 
         if (!result.ok()) {
             tx.setStatus(PaymentStatus.FAILED);
@@ -141,9 +160,11 @@ public class PaymentService {
         tx.setPollUrl(result.pollUrl());
         paymentRepository.save(tx);
 
-        String instructions = "Approve the " + amount + " prompt on " + payerMsisdn
-                + " (EcoCash " + properties.policy().ussdEcocash()
-                + ", InnBucks " + properties.policy().ussdInnbucks() + ").";
+        String instructions = isPesepay
+                ? "Complete the " + amount + " payment on Pesepay checkout."
+                : "Approve the " + amount + " prompt on " + payerMsisdn
+                        + " (EcoCash " + properties.policy().ussdEcocash()
+                        + ", InnBucks " + properties.policy().ussdInnbucks() + ").";
         return new InitiatedPayment(tx.getId(), reference, tx.getStatus().name(),
                 result.browserUrl(), result.pollUrl(), instructions);
     }
@@ -155,11 +176,11 @@ public class PaymentService {
      */
     @Transactional
     public void handleWebhook(Map<String, String> fields) {
-        boolean valid = gateway.verifyWebhookHash(fields);
+        boolean valid = paynowGateway.verifyWebhookHash(fields);
 
         WebhookEvent event = new WebhookEvent();
         event.setId(UUID.randomUUID());
-        event.setSource(gateway.name());
+        event.setSource(paynowGateway.name());
         event.setRawPayload(toJson(fields));
         event.setSignatureValid(valid);
         event.setProcessed(false);
@@ -171,7 +192,7 @@ public class PaymentService {
 
         String reference = fields.get("reference");
         Optional<PaymentTransaction> found =
-                paymentRepository.findByGatewayAndGatewayReference(gateway.name(), reference);
+                paymentRepository.findByGatewayAndGatewayReference(paynowGateway.name(), reference);
         if (found.isEmpty()) {
             log.warn("Webhook for unknown payment reference {}", reference);
             event.setProcessed(true);
@@ -190,10 +211,74 @@ public class PaymentService {
         // "Never trust the body alone": confirm the paid status via the poll_url.
         boolean confirmedByPoll = false;
         if (tx.getPollUrl() != null) {
-            PaymentGateway.PollResult poll = gateway.poll(tx.getPollUrl());
+            PaymentGateway.PollResult poll = paynowGateway.poll(tx.getPollUrl());
             confirmedByPoll = poll.paid();
         }
         applyPayment(tx, fields.get("paynowreference"), confirmedByPoll, event);
+    }
+
+    /**
+     * Handle an inbound Pesepay resultUrl callback. Because Pesepay callback
+     * bodies are plain JSON, confirmation is always verified server-to-server
+     * via Pesepay's encrypted {@code check-payment} endpoint before crediting.
+     */
+    @Transactional
+    public void handlePesepayWebhook(Map<String, Object> payload, String authorizationHeader) {
+        boolean authHeaderPresent = authorizationHeader != null && !authorizationHeader.isBlank();
+        boolean authValid = !authHeaderPresent
+                || pesepayGateway.verifyWebhookHash(Map.of("_authorization", authorizationHeader));
+
+        WebhookEvent event = new WebhookEvent();
+        event.setId(UUID.randomUUID());
+        event.setSource(PesepayGateway.NAME);
+        event.setRawPayload(toJson(payload));
+        event.setSignatureValid(authValid);
+        event.setProcessed(false);
+        webhookEventRepository.save(event);
+
+        if (!authValid) {
+            throw new ApiException(ErrorCode.SIGNATURE_INVALID, "Pesepay authorization verification failed");
+        }
+
+        String merchantReference = payload.get("merchantReference") == null
+                ? null : String.valueOf(payload.get("merchantReference"));
+        String referenceNumber = payload.get("referenceNumber") == null
+                ? null : String.valueOf(payload.get("referenceNumber"));
+
+        Optional<PaymentTransaction> found = Optional.empty();
+        if (merchantReference != null && !merchantReference.isBlank()) {
+            found = paymentRepository.findByGatewayAndGatewayReference(PesepayGateway.NAME, merchantReference);
+        }
+        if (found.isEmpty() && referenceNumber != null && !referenceNumber.isBlank()) {
+            found = paymentRepository.findFirstByGatewayAndPollUrlContaining(PesepayGateway.NAME, referenceNumber);
+        }
+        if (found.isEmpty()) {
+            log.warn("Pesepay webhook for unknown reference merchantRef={} refNum={}",
+                    merchantReference, referenceNumber);
+            event.setProcessed(true);
+            webhookEventRepository.save(event);
+            return;
+        }
+
+        PaymentTransaction tx = found.get();
+        if (tx.getPollUrl() == null || tx.getPollUrl().isBlank()) {
+            event.setProcessed(true);
+            webhookEventRepository.save(event);
+            return;
+        }
+
+        PaymentGateway.PollResult poll = pesepayGateway.poll(tx.getPollUrl());
+        if (poll.paid()) {
+            String receipt = referenceNumber != null ? referenceNumber : poll.paynowReference();
+            applyPayment(tx, receipt, true, event);
+            return;
+        }
+        if (poll.failed() && tx.getStatus() == PaymentStatus.PENDING) {
+            tx.setStatus(PaymentStatus.FAILED);
+            paymentRepository.save(tx);
+        }
+        event.setProcessed(true);
+        webhookEventRepository.save(event);
     }
 
     /** Poll a pending payment (used by the reconciliation scheduler). */
@@ -203,7 +288,7 @@ public class PaymentService {
         if (tx == null || tx.getStatus() != PaymentStatus.PENDING || tx.getPollUrl() == null) {
             return false;
         }
-        PaymentGateway.PollResult poll = gateway.poll(tx.getPollUrl());
+        PaymentGateway.PollResult poll = gatewayFor(tx.getGateway()).poll(tx.getPollUrl());
         if (poll.paid()) {
             applyPayment(tx, poll.paynowReference(), true, null);
             return true;
@@ -213,6 +298,17 @@ public class PaymentService {
             paymentRepository.save(tx);
         }
         return false;
+    }
+
+    private PaymentGateway activeGateway() {
+        return properties.pesepay().enabled() ? pesepayGateway : paynowGateway;
+    }
+
+    private PaymentGateway gatewayFor(String name) {
+        if (PesepayGateway.NAME.equalsIgnoreCase(name)) {
+            return pesepayGateway;
+        }
+        return paynowGateway;
     }
 
     /**
@@ -268,7 +364,9 @@ public class PaymentService {
                 device.setLockReason(null);
             }
             deviceRepository.save(device);
-            if (target == ContractStatus.ACTIVE || target == ContractStatus.UNLOCKED_PERMANENT) {
+            if (target == ContractStatus.UNLOCKED_PERMANENT) {
+                deviceCommandService.enqueueRelease(device);
+            } else if (target == ContractStatus.ACTIVE) {
                 deviceCommandService.enqueueUnlock(device);
             }
         }

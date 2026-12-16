@@ -175,11 +175,13 @@ if [[ "${UNLOCKED}" -ne 1 ]]; then
 fi
 
 echo "[7/8] Testing clock-skew tamper rejection (>300s)..."
-if node tools/device-simulator/simulate.js heartbeat \
+SKEW_OUT="$(node tools/device-simulator/simulate.js heartbeat \
   --base-url "${BASE_URL}" \
   --state "${SIM_STATE}" \
-  --clock-skew 600; then
-  echo "Expected skewed heartbeat to be rejected" >&2
+  --clock-skew 600)"
+printf '%s\n' "${SKEW_OUT}"
+if ! printf '%s' "${SKEW_OUT}" | grep -q "heartbeat rejected: HTTP 401"; then
+  echo "Expected skewed heartbeat to be rejected with HTTP 401" >&2
   exit 1
 fi
 echo "  Skewed heartbeat rejected as expected"

@@ -34,9 +34,7 @@ flowchart TB
 
   subgraph Platform["PayPulse Platform"]
     API["Spring Boot 3.x backend\nJava 21, virtual threads\ncom.paypulse.backend"]
-    DB[("PostgreSQL 16\npaypulse_core\nFlyway")]
-    REDIS[("Redis 7\ncache / locks / rate limit")]
-    MINIO[("MinIO\nS3-compatible\nKYC images")]
+    DB[("PostgreSQL 16\npaypulse_core\nFlyway\n(only external service)")]
     FCM["Firebase Cloud Messaging\n(hint channel)"]
     PAYMOCK["tools/paynow-mock\n(local Paynow)"]
   end
@@ -55,8 +53,6 @@ flowchart TB
   SIM -->|"Same protocol as DPC"| API
 
   API --> DB
-  API --> REDIS
-  API --> MINIO
   API -->|"Data message (high priority)"| FCM
   FCM -.->|"push hint"| DPC
   FCM -.->|"push hint"| MGR
@@ -83,10 +79,9 @@ PayPulse/
 ├── tools/
 │   ├── device-simulator/
 │   └── paynow-mock/
-├── docker/                  # compose services: postgres, redis, minio, backend, mock
 ├── docs/                    # this documentation set
 ├── .github/workflows/       # CI: lint, test, security scans
-├── Makefile                 # make up | down | test | seed | e2e | lint
+├── Makefile                 # make db-create | backend-run | test | seed | e2e | lint
 └── README.md
 ```
 

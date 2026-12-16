@@ -14,6 +14,8 @@ public interface PaymentTransactionRepository extends JpaRepository<PaymentTrans
 
     Optional<PaymentTransaction> findByGatewayAndGatewayReference(String gateway, String gatewayReference);
 
+    Optional<PaymentTransaction> findFirstByGatewayAndPollUrlContaining(String gateway, String fragment);
+
     boolean existsByGatewayAndGatewayReference(String gateway, String gatewayReference);
 
     List<PaymentTransaction> findTop100ByStatusOrderByCreatedAtAsc(PaymentStatus status);

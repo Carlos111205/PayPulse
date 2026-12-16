@@ -48,7 +48,7 @@ public class AdminUserService {
         if (command.password() == null || command.password().length() < 8) {
             throw new ApiException(ErrorCode.VALIDATION_ERROR, "Password must be at least 8 characters");
         }
-        if (userRepository.existsByEmail(email)) {
+        if (userRepository.existsByEmailIgnoreCase(email)) {
             throw new ApiException(ErrorCode.CONFLICT, "A user with that email already exists");
         }
         User user = new User();

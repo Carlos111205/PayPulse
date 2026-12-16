@@ -80,6 +80,10 @@ public class SecurityConfig {
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         // --- auth ---
                         .requestMatchers("/api/v1/auth/login", "/api/v1/auth/refresh").permitAll()
+                        .requestMatchers("/api/v1/customer/auth/login").permitAll()
+                        .requestMatchers("/api/v1/client/login").permitAll()
+                        .requestMatchers("/api/v1/customer/**").hasRole("CUSTOMER")
+                        .requestMatchers("/api/v1/client/**").hasAnyRole("CUSTOMER", "ADMIN", "FIELD_AGENT")
                         // --- public server signing keys (public keys are not secret; the DPC
                         //     and tools pin/refresh them from here) ---
                         .requestMatchers("/api/v1/public/**").permitAll()
@@ -90,6 +94,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/device/**").hasRole("DEVICE")
                         // --- payment gateway webhooks (gateway hash verified in service) ---
                         .requestMatchers("/api/v1/payments/webhook/**").permitAll()
+                        .requestMatchers("/api/v1/payments/**").hasAnyRole("CUSTOMER", "ADMIN", "FIELD_AGENT")
                         // --- role-scoped admin APIs ---
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/agent/**").hasAnyRole("ADMIN", "FIELD_AGENT")

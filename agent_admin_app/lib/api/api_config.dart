@@ -17,9 +17,24 @@ class ApiConfig {
 
   static String? _override;
 
+  static const String _envBaseUrl = String.fromEnvironment('API_BASE_URL');
+
+  static String get _webOrigin => Uri.base.origin;
+
   /// Default base URL based on the platform we are running on.
   static String get defaultBaseUrl {
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    if (_envBaseUrl.isNotEmpty) return _envBaseUrl;
+    if (kIsWeb) {
+      final origin = _webOrigin;
+      if (origin.startsWith('http') &&
+          !origin.contains('vercel.app') &&
+          !origin.startsWith('http://localhost:') &&
+          !origin.startsWith('http://127.0.0.1:')) {
+        return origin;
+      }
+      return 'http://localhost:8080';
+    }
+    if (defaultTargetPlatform == TargetPlatform.android) {
       return 'http://10.0.2.2:8080';
     }
     return 'http://localhost:8080';

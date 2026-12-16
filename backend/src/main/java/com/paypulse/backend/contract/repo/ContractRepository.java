@@ -37,4 +37,7 @@ public interface ContractRepository extends JpaRepository<Contract, UUID>, JpaSp
     List<Contract> findDueBeforeByStatuses(@Param("statuses") Collection<ContractStatus> statuses,
                                            @Param("now") Instant now,
                                            Pageable pageable);
+
+    @Query("select c from Contract c join fetch c.customer join fetch c.device")
+    List<Contract> findAllWithCustomerAndDevice();
 }

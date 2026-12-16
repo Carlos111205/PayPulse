@@ -20,6 +20,7 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.Locale;
 import java.util.UUID;
 
 /**
@@ -55,10 +56,11 @@ public class AuthService {
 
     @Transactional
     public IssuedTokens login(String email, String password) {
+        String normalizedEmail = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
         Authentication authentication;
         try {
             authentication = authenticationManager.authenticate(
-                    UsernamePasswordAuthenticationToken.unauthenticated(email, password));
+                    UsernamePasswordAuthenticationToken.unauthenticated(normalizedEmail, password));
         } catch (AuthenticationException e) {
             // Never reveal whether the email exists.
             throw new ApiException(ErrorCode.UNAUTHORIZED, "Invalid email or password");

@@ -36,12 +36,6 @@ spring:
     locations: classpath:db/migration
     baseline-on-migrate: false
     validate-on-migrate: true
-  data:
-    redis:
-      host: ${SPRING_DATA_REDIS_HOST:localhost}
-      port: ${SPRING_DATA_REDIS_PORT:6379}
-      password: ${REDIS_PASSWORD:}
-      timeout: 2s
   jackson:
     default-property-inclusion: non_null
     serialization:
@@ -112,6 +106,11 @@ paypulse:
     mock-base-url: ${PAYNOW_MOCK_BASE_URL:http://localhost:8090}
     integration-id: ${PAYNOW_INTEGRATION_ID:}
     integration-key: ${PAYNOW_INTEGRATION_KEY:}
+  pesepay:
+    enabled: ${PESEPAY_ENABLED:false}
+    base-url: ${PESEPAY_BASE_URL:https://api.pesepay.com/api}
+    integration-key: ${PESEPAY_INTEGRATION_KEY:}
+    encryption-key: ${PESEPAY_ENCRYPTION_KEY:}
   sms:
     provider: ${SMS_PROVIDER:logging}
     api-url: ${SMS_API_URL:}
@@ -121,14 +120,8 @@ paypulse:
     enabled: ${FIREBASE_ENABLED:false}
     service-account-path: ${FIREBASE_SERVICE_ACCOUNT_PATH:config/firebase/service-account.json}
     project-id: ${FIREBASE_PROJECT_ID:}
-  storage:
-    endpoint: ${S3_ENDPOINT:http://localhost:9000}
-    region: ${S3_REGION:us-east-1}
-    access-key: ${S3_ACCESS_KEY:minioadmin}
-    secret-key: ${S3_SECRET_KEY:minioadmin}
-    bucket-kyc: ${S3_BUCKET_KYC:paypulse-kyc}
-    bucket-apk: ${S3_BUCKET_APK:paypulse-apk}
-    path-style: ${S3_PATH_STYLE_ACCESS:true}
+  security:
+    allowed-origins: ${ALLOWED_ORIGINS:http://localhost:3000}
 
 springdoc:
   api-docs:

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -46,6 +47,8 @@ class ApiClient {
     return headers;
   }
 
+  static const Duration _requestTimeout = Duration(seconds: 15);
+
   Future<http.Response> _raw(
     String method,
     Uri uri,
@@ -53,18 +56,24 @@ class ApiClient {
     Object? body,
   ) {
     final encoded = body == null ? null : jsonEncode(body);
+    Future<http.Response> call;
     switch (method) {
       case 'GET':
-        return _http.get(uri, headers: headers);
+        call = _http.get(uri, headers: headers);
+        break;
       case 'POST':
-        return _http.post(uri, headers: headers, body: encoded);
+        call = _http.post(uri, headers: headers, body: encoded);
+        break;
       case 'PUT':
-        return _http.put(uri, headers: headers, body: encoded);
+        call = _http.put(uri, headers: headers, body: encoded);
+        break;
       case 'DELETE':
-        return _http.delete(uri, headers: headers, body: encoded);
+        call = _http.delete(uri, headers: headers, body: encoded);
+        break;
       default:
         throw UnsupportedError('Unsupported method $method');
     }
+    return call.timeout(_requestTimeout);
   }
 
   Future<dynamic> _send(
@@ -79,8 +88,11 @@ class ApiClient {
     http.Response resp;
     try {
       resp = await _raw(method, uri, _headers(auth: auth), body);
+    } on TimeoutException {
+      throw ApiException(
+          'Request timed out connecting to ${ApiConfig.baseUrl}. Check that the backend is running.');
     } catch (e) {
-      throw ApiException('Network error: could not reach ${ApiConfig.baseUrl}. ($e)');
+      throw ApiException('Could not reach ${ApiConfig.baseUrl}. ($e)');
     }
 
     if (resp.statusCode == 401 && auth && retry) {
@@ -158,6 +170,31 @@ class ApiClient {
     return _asMap(res);
   }
 
+  Future<Map<String, dynamic>> customerLogin(
+      String nationalId, String phoneNumber) async {
+    final res = await _send('POST', '/customer/auth/login',
+        body: {'nationalId': nationalId, 'phoneNumber': phoneNumber},
+        auth: false);
+    return _asMap(res);
+  }
+
+  Future<Map<String, dynamic>> customerPortfolio() async {
+    final res = await _send('GET', '/customer/me');
+    return _asMap(res);
+  }
+
+  Future<Map<String, dynamic>> customerInitiatePayment(
+      Map<String, dynamic> body) async {
+    final res =
+        await _send('POST', '/customer/payments/initiate', body: body);
+    return _asMap(res);
+  }
+
+  Future<Map<String, dynamic>> customerPaymentStatus(String paymentId) async {
+    final res = await _send('GET', '/customer/payments/$paymentId/status');
+    return _asMap(res);
+  }
+
   Future<Map<String, dynamic>> refresh(String refreshToken) async {
     final res = await _send('POST', '/auth/refresh',
         body: {'refreshToken': refreshToken}, auth: false);
@@ -177,6 +214,11 @@ class ApiClient {
   // ---------------------------------------------------------------------------
   // Contracts
   // ---------------------------------------------------------------------------
+
+  Future<List<Map<String, dynamic>>> activePlans() async {
+    final res = await _send('GET', '/agent/contracts/plans');
+    return _asList(res);
+  }
 
   Future<Map<String, dynamic>> createContract(Map<String, dynamic> body) async {
     final res = await _send('POST', '/agent/contracts', body: body);

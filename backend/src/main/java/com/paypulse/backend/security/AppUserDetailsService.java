@@ -7,6 +7,8 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Locale;
+
 /**
  * Loads staff users for the username/password (form-login style) authentication
  * used by the admin and field-agent applications.
@@ -23,8 +25,9 @@ public class AppUserDetailsService implements UserDetailsService {
     @Override
     @Transactional(readOnly = true)
     public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
-        return userRepository.findByEmail(email)
+        String normalized = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
+        return userRepository.findByEmailIgnoreCase(normalized)
                 .map(AppUserPrincipal::from)
-                .orElseThrow(() -> new UsernameNotFoundException("No user with email " + email));
+                .orElseThrow(() -> new UsernameNotFoundException("No user with email " + normalized));
     }
 }

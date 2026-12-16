@@ -273,3 +273,320 @@ class DeviceEventType {
     lowBattery,
   ];
 }
+
+// ---------------------------------------------------------------------------
+// Frictionless Client Auth, Dashboard Contract & Unified Payment Models
+// ---------------------------------------------------------------------------
+
+/// Normalizes a Zimbabwean mobile number (`077...`, `+263 77...`, `77...`)
+/// to strict E.164 (`+263...`), or returns null when invalid.
+String? normalizeZimbabwePhone(String raw) {
+  var cleaned = raw.trim().replaceAll(RegExp(r'[\s\-()]+'), '');
+  if (cleaned.startsWith('+')) {
+    cleaned = cleaned.substring(1);
+  } else if (cleaned.startsWith('00')) {
+    cleaned = cleaned.substring(2);
+  }
+  if (cleaned.startsWith('0') && cleaned.length == 10) {
+    cleaned = '263${cleaned.substring(1)}';
+  } else if (cleaned.length == 9 && cleaned.startsWith('7')) {
+    cleaned = '263$cleaned';
+  }
+  if (!RegExp(r'^263\d{9}$').hasMatch(cleaned)) {
+    return null;
+  }
+  return '+$cleaned';
+}
+
+class ClientSession {
+  const ClientSession({
+    required this.accessToken,
+    required this.expiresInSeconds,
+    required this.customerId,
+    required this.fullName,
+    required this.phoneE164,
+    required this.contractId,
+    required this.deviceId,
+    required this.status,
+    required this.serverEpochMillis,
+  });
+
+  final String accessToken;
+  final int expiresInSeconds;
+  final String customerId;
+  final String fullName;
+  final String phoneE164;
+  final String contractId;
+  final String deviceId;
+  final String status;
+  final int serverEpochMillis;
+
+  factory ClientSession.fromJson(Map<String, dynamic> json) => ClientSession(
+        accessToken: '${json['accessToken'] ?? ''}',
+        expiresInSeconds: (json['expiresInSeconds'] as num?)?.toInt() ?? 0,
+        customerId: '${json['customerId'] ?? ''}',
+        fullName: '${json['fullName'] ?? ''}',
+        phoneE164: '${json['phoneE164'] ?? ''}',
+        contractId: '${json['contractId'] ?? ''}',
+        deviceId: '${json['deviceId'] ?? ''}',
+        status: '${json['status'] ?? 'ACTIVE'}',
+        serverEpochMillis: (json['serverEpochMillis'] as num?)?.toInt() ??
+            DateTime.now().millisecondsSinceEpoch,
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'accessToken': accessToken,
+        'expiresInSeconds': expiresInSeconds,
+        'customerId': customerId,
+        'fullName': fullName,
+        'phoneE164': phoneE164,
+        'contractId': contractId,
+        'deviceId': deviceId,
+        'status': status,
+        'serverEpochMillis': serverEpochMillis,
+      };
+}
+
+class ClientInstallment {
+  const ClientInstallment({
+    required this.installmentNumber,
+    required this.amount,
+    required this.amountPaid,
+    required this.status,
+    this.dueDate,
+  });
+
+  final int installmentNumber;
+  final double amount;
+  final double amountPaid;
+  final String status;
+  final DateTime? dueDate;
+
+  factory ClientInstallment.fromJson(Map<String, dynamic> json) =>
+      ClientInstallment(
+        installmentNumber: (json['installmentNumber'] as num?)?.toInt() ?? 0,
+        amount: (json['amount'] as num?)?.toDouble() ?? 0,
+        amountPaid: (json['amountPaid'] as num?)?.toDouble() ?? 0,
+        status: '${json['status'] ?? 'PENDING'}',
+        dueDate: DateTime.tryParse('${json['dueDate'] ?? ''}'),
+      );
+}
+
+class ClientPaymentRecord {
+  const ClientPaymentRecord({
+    required this.id,
+    required this.amount,
+    required this.currency,
+    required this.gateway,
+    required this.reference,
+    required this.status,
+    this.receiptNumber,
+    this.createdAt,
+  });
+
+  final String id;
+  final double amount;
+  final String currency;
+  final String gateway;
+  final String reference;
+  final String status;
+  final String? receiptNumber;
+  final DateTime? createdAt;
+
+  factory ClientPaymentRecord.fromJson(Map<String, dynamic> json) =>
+      ClientPaymentRecord(
+        id: '${json['id'] ?? ''}',
+        amount: (json['amount'] as num?)?.toDouble() ?? 0,
+        currency: '${json['currency'] ?? 'USD'}',
+        gateway: '${json['gateway'] ?? ''}',
+        reference: '${json['reference'] ?? ''}',
+        status: '${json['status'] ?? ''}',
+        receiptNumber: json['receiptNumber'] as String?,
+        createdAt: DateTime.tryParse('${json['createdAt'] ?? ''}'),
+      );
+}
+
+class ClientContract {
+  const ClientContract({
+    required this.contractId,
+    required this.contractReference,
+    required this.customerId,
+    required this.customerName,
+    required this.phoneE164,
+    required this.deviceId,
+    required this.deviceModel,
+    required this.manufacturer,
+    required this.imei1,
+    required this.currency,
+    required this.totalPrice,
+    required this.depositPaid,
+    required this.financedAmount,
+    required this.amountPaid,
+    required this.remainingBalance,
+    required this.installmentAmount,
+    required this.repaymentFrequency,
+    required this.totalInstallments,
+    required this.paidInstallments,
+    required this.remainingWeeks,
+    required this.gracePeriodHours,
+    required this.status,
+    required this.rawStatus,
+    required this.lockStatus,
+    required this.uninstallAllowed,
+    required this.serverEpochMillis,
+    this.nextDueDate,
+    this.overdueAt,
+    this.installments = const <ClientInstallment>[],
+    this.payments = const <ClientPaymentRecord>[],
+  });
+
+  final String contractId;
+  final String contractReference;
+  final String customerId;
+  final String customerName;
+  final String phoneE164;
+  final String deviceId;
+  final String deviceModel;
+  final String manufacturer;
+  final String imei1;
+  final String currency;
+  final double totalPrice;
+  final double depositPaid;
+  final double financedAmount;
+  final double amountPaid;
+  final double remainingBalance;
+  final double installmentAmount;
+  final String repaymentFrequency;
+  final int totalInstallments;
+  final int paidInstallments;
+  final int remainingWeeks;
+  final DateTime? nextDueDate;
+  final DateTime? overdueAt;
+  final int gracePeriodHours;
+  final String status; // ACTIVE | OVERDUE | COMPLETED
+  final String rawStatus;
+  final String lockStatus;
+  final bool uninstallAllowed;
+  final int serverEpochMillis;
+  final List<ClientInstallment> installments;
+  final List<ClientPaymentRecord> payments;
+
+  bool get isCompleted =>
+      status.toUpperCase() == 'COMPLETED' ||
+      (remainingBalance <= 0 && remainingWeeks == 0);
+
+  bool get isOverdue => status.toUpperCase() == 'OVERDUE' && !isCompleted;
+
+  double get progressRatio {
+    if (totalPrice <= 0) return isCompleted ? 1.0 : 0.0;
+    return (amountPaid / totalPrice).clamp(0.0, 1.0);
+  }
+
+  factory ClientContract.fromJson(Map<String, dynamic> json) => ClientContract(
+        contractId: '${json['contractId'] ?? ''}',
+        contractReference: '${json['contractReference'] ?? ''}',
+        customerId: '${json['customerId'] ?? ''}',
+        customerName: '${json['customerName'] ?? ''}',
+        phoneE164: '${json['phoneE164'] ?? ''}',
+        deviceId: '${json['deviceId'] ?? ''}',
+        deviceModel: '${json['deviceModel'] ?? ''}',
+        manufacturer: '${json['manufacturer'] ?? ''}',
+        imei1: '${json['imei1'] ?? ''}',
+        currency: '${json['currency'] ?? 'USD'}',
+        totalPrice: (json['totalPrice'] as num?)?.toDouble() ?? 0,
+        depositPaid: (json['depositPaid'] as num?)?.toDouble() ?? 0,
+        financedAmount: (json['financedAmount'] as num?)?.toDouble() ?? 0,
+        amountPaid: (json['amountPaid'] as num?)?.toDouble() ?? 0,
+        remainingBalance: (json['remainingBalance'] as num?)?.toDouble() ?? 0,
+        installmentAmount:
+            (json['installmentAmount'] as num?)?.toDouble() ?? 0,
+        repaymentFrequency: '${json['repaymentFrequency'] ?? 'WEEKLY'}',
+        totalInstallments: (json['totalInstallments'] as num?)?.toInt() ?? 0,
+        paidInstallments: (json['paidInstallments'] as num?)?.toInt() ?? 0,
+        remainingWeeks: (json['remainingWeeks'] as num?)?.toInt() ?? 0,
+        nextDueDate: DateTime.tryParse('${json['nextDueDate'] ?? ''}'),
+        overdueAt: DateTime.tryParse('${json['overdueAt'] ?? ''}'),
+        gracePeriodHours: (json['gracePeriodHours'] as num?)?.toInt() ?? 24,
+        status: '${json['status'] ?? 'ACTIVE'}',
+        rawStatus: '${json['rawStatus'] ?? ''}',
+        lockStatus: '${json['lockStatus'] ?? 'ACTIVE'}',
+        uninstallAllowed: json['uninstallAllowed'] == true,
+        serverEpochMillis: (json['serverEpochMillis'] as num?)?.toInt() ??
+            DateTime.now().millisecondsSinceEpoch,
+        installments: (json['installments'] as List<dynamic>? ?? const [])
+            .map((e) => ClientInstallment.fromJson(e as Map<String, dynamic>))
+            .toList(growable: false),
+        payments: (json['payments'] as List<dynamic>? ?? const [])
+            .map((e) =>
+                ClientPaymentRecord.fromJson(e as Map<String, dynamic>))
+            .toList(growable: false),
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'contractId': contractId,
+        'contractReference': contractReference,
+        'customerId': customerId,
+        'customerName': customerName,
+        'phoneE164': phoneE164,
+        'deviceId': deviceId,
+        'deviceModel': deviceModel,
+        'manufacturer': manufacturer,
+        'imei1': imei1,
+        'currency': currency,
+        'totalPrice': totalPrice,
+        'depositPaid': depositPaid,
+        'financedAmount': financedAmount,
+        'amountPaid': amountPaid,
+        'remainingBalance': remainingBalance,
+        'installmentAmount': installmentAmount,
+        'repaymentFrequency': repaymentFrequency,
+        'totalInstallments': totalInstallments,
+        'paidInstallments': paidInstallments,
+        'remainingWeeks': remainingWeeks,
+        'nextDueDate': nextDueDate?.toIso8601String(),
+        'overdueAt': overdueAt?.toIso8601String(),
+        'gracePeriodHours': gracePeriodHours,
+        'status': status,
+        'rawStatus': rawStatus,
+        'lockStatus': lockStatus,
+        'uninstallAllowed': uninstallAllowed,
+        'serverEpochMillis': serverEpochMillis,
+      };
+}
+
+class ClientPaymentStatus {
+  const ClientPaymentStatus({
+    required this.paymentId,
+    required this.reference,
+    required this.status,
+    required this.contractStatus,
+    required this.lockStatus,
+    required this.principalBalance,
+    this.receiptNumber,
+  });
+
+  final String paymentId;
+  final String reference;
+  final String status;
+  final String contractStatus;
+  final String lockStatus;
+  final double principalBalance;
+  final String? receiptNumber;
+
+  bool get isPaid => status.toUpperCase() == 'PAID';
+  bool get isFailed =>
+      status.toUpperCase() == 'FAILED' ||
+      status.toUpperCase() == 'CANCELLED' ||
+      status.toUpperCase() == 'EXPIRED';
+
+  factory ClientPaymentStatus.fromJson(Map<String, dynamic> json) =>
+      ClientPaymentStatus(
+        paymentId: '${json['paymentId'] ?? ''}',
+        reference: '${json['reference'] ?? ''}',
+        status: '${json['status'] ?? 'PENDING'}',
+        contractStatus: '${json['contractStatus'] ?? ''}',
+        lockStatus: '${json['lockStatus'] ?? ''}',
+        principalBalance: (json['principalBalance'] as num?)?.toDouble() ?? 0,
+        receiptNumber: json['receiptNumber'] as String?,
+      );
+}

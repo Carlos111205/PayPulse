@@ -13,7 +13,7 @@ Observed on the local development host:
 
 | Tool / target | Spec says | Actual here | Impact |
 | --- | --- | --- | --- |
-| Docker + Docker Compose | required | **CLI installed (`29.8.1`), daemon stopped** | `make up` / Testcontainers ITs / `e2e.sh` require Docker Desktop running |
+| PostgreSQL 16+ | required | **PostgreSQL 18 running on `localhost:5432`** | The backend's only external service; the backend + ITs connect to a local database (no Docker) |
 | Java | 21 (Spring Boot 3.x, virtual threads) | **Java 25.0.3** present | Compiles with `--release 21`; 44/44 Maven unit + ArchUnit tests pass |
 | Git / Node | required | **available (`Node v24.13.0`)** | Tooling syntax checks pass |
 | Flutter SDK | required | **available (`3.41.7` / Dart `3.11.5`)** | `flutter analyze`, `flutter test`, and `flutter build web` pass |
@@ -23,22 +23,22 @@ Observed on the local development host:
 
 ## Step 0 — Foundations & docs — `[x] done`
 
-- [x] Repository scaffolding (`backend/`, `client_dpc_app/`, `agent_admin_app/`, `tools/`, `docker/`, `docs/`, `.github/workflows/`, `scripts/`, `Makefile`, `README.md`)
+- [x] Repository scaffolding (`backend/`, `client_dpc_app/`, `agent_admin_app/`, `tools/`, `docs/`, `.github/workflows/`, `scripts/`, `Makefile`, `README.md`)
 - [x] Architecture documentation (`docs/ARCHITECTURE.md`)
 - [x] Security documentation (`docs/SECURITY.md`)
 - [x] Compliance documentation (`docs/COMPLIANCE.md`)
 - [x] Progress tracker (`docs/PROGRESS.md`)
 - [x] ADR set (`docs/adr/0001`…`0005`)
-- [x] Docker Compose baseline (`docker/docker-compose.yml`) — Postgres 16, Redis 7, MinIO, backend, paynow-mock, observability profile
-- [x] `Makefile` targets: `up | down | test | seed | e2e | lint` + `scripts/e2e.sh`
+- [x] Local PostgreSQL setup (native install; `make db-create` provisions the `paypulse` role, `paypulse_core` + `paypulse_test` databases) — no Docker required
+- [x] `Makefile` targets: `db-create | backend-run | test | seed | e2e | lint` + `scripts/e2e.sh`
 - [x] GitHub Actions CI workflow (`.github/workflows/ci.yml`)
 
 ---
 
-## Step 1 — Backend core (identity, ledger, lock, outbox) — `[x] done (ITs pending Docker daemon)`
+## Step 1 — Backend core (identity, ledger, lock, outbox) — `[x] done (ITs run against local PostgreSQL)`
 
 - [x] Spring Boot 3.4.1 project (`com.paypulse.backend`), Java 21 release target
-- [x] Flyway migrations (`V1`…`V5`, `V90__seed_dev_data.sql`) + dev password initializer (`DevSeedPasswordInitializer`)
+- [x] Flyway migrations (`V1`…`V6`, `V90__seed_dev_data.sql`) + dev password initializer (`DevSeedPasswordInitializer`)
 - [x] Device enrollment: single-use token issue/redeem, QR provisioning payload, public-key storage
 - [x] Per-request ECDSA P-256 device authentication (`DeviceSignatureFilter`, `ReplayGuard`)
 - [x] Asymmetric command & policy-lease signing (`kid`, `ServerSigningService`)
@@ -49,7 +49,7 @@ Observed on the local development host:
 
 ---
 
-## Step 2 — Payments — `[x] done (live E2E pending Docker daemon)`
+## Step 2 — Payments — `[x] done (live E2E runs against local PostgreSQL + paynow-mock)`
 
 - [x] Gateway abstraction (`PaymentGateway`); Paynow express/mobile checkout (`PaynowGateway`)
 - [x] Webhook SHA-512 hash verify (constant-time `PaynowHash`) + `poll_url` server-side poll
@@ -100,13 +100,13 @@ Observed on the local development host:
 - **Backend (`backend/`)**:
   - Core modules: `identity`, `onboarding`, `contract`, `customer`, `ledger`, `payment`, `device`, `command`, `notification`, `audit`, `reporting`, `admin`, `lock`, `security`, `common`.
   - Added `DevSeedPasswordInitializer`, `OutboxDispatcher` / `DefaultOutboxDispatcher`, `OutboxPublisher` dead-letter + operator requeue, `AdminOutboxController`, `DeviceCommandRetryScheduler`, `PaymentPollScheduler`, `LedgerReconciliationService`, `LedgerReconciliationScheduler`, and `AdminReconciliationController`.
-  - Unit tests (`ArchitectureTest`, `MoneyTest`, `InstallmentScheduleFactoryTest`, `PaymentAllocationServiceTest`, `LockStateMachineTest`, `PaynowHashTest`, `OutboxPublisherTest`, `PaymentPollSchedulerTest`, `DeviceCommandRetrySchedulerTest`) and Testcontainers integration test (`FullLifecycleIT`).
+  - Unit tests (`ArchitectureTest`, `MoneyTest`, `InstallmentScheduleFactoryTest`, `PaymentAllocationServiceTest`, `LockStateMachineTest`, `PaynowHashTest`, `OutboxPublisherTest`, `PaymentPollSchedulerTest`, `DeviceCommandRetrySchedulerTest`) and a PostgreSQL integration test (`FullLifecycleIT`).
 - **`agent_admin_app/`**:
   - Flutter Android + Web console covering login, KPI dashboard, contracts + provisioning QR, fleet + device actions, payments, PAR/aging/efficiency reports, admin (users, plans, FX rates, outbox & reconciliation ops), and audit trail.
 - **`client_dpc_app/`**:
   - Flutter UI + native Kotlin DPC (`DpcPlugin`, `KeystoreBridge`, `DevicePolicyController`, `PayPulseDeviceAdminReceiver`, `BootCompletedReceiver`, `LockAlarmReceiver`) with `TrustedClock`, command expiry/replay checks, offline deadline lock enforcement, persistent locked banner with Emergency `999` + Pay Now, and financing consent dialog.
 - **Tooling & Automation**:
-  - `tools/paynow-mock/`, `tools/device-simulator/`, `docker/docker-compose.yml`, `scripts/e2e.sh`, `.github/workflows/ci.yml`, `README.md`.
+  - `tools/paynow-mock/`, `tools/device-simulator/`, `scripts/e2e.sh`, `.github/workflows/ci.yml`, `README.md`.
 
 ## What was verified (commands)
 
@@ -120,6 +120,6 @@ Observed on the local development host:
 
 ## Known gaps
 
-- **Docker daemon stopped locally**: `FullLifecycleIT` (`./mvnw verify`) and `./scripts/e2e.sh` against Docker Compose were not executed locally because Docker Desktop engine pipe was unavailable.
+- **Local PostgreSQL required for integration tests**: `FullLifecycleIT` (`./mvnw verify`) and `./scripts/e2e.sh` connect to a local PostgreSQL instance. Create the `paypulse_core` / `paypulse_test` databases first with `PGADMIN_PASSWORD=<postgres-password> make db-create`.
 - **Android APK / Gradle build**: `flutter build apk --debug` in `client_dpc_app` failed with a network timeout downloading `flutter_embedding_debug` from `storage.googleapis.com` (and `flutter doctor` noted unaccepted Android SDK licenses); native Kotlin compilation remains to be verified in CI or after accepting licenses with network access.
-- **Live E2E & load test**: `./scripts/e2e.sh` and 1,000-device load testing await a running Docker Compose stack.
+- **Live E2E & load test**: `./scripts/e2e.sh` and 1,000-device load testing require a running backend + `tools/paynow-mock` against the local PostgreSQL database.

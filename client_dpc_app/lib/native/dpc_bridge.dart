@@ -8,10 +8,13 @@ import 'package:flutter/services.dart';
 /// Exposes the hardware-backed Keystore, the device-policy primitives and the
 /// trusted-clock building blocks implemented in Kotlin.
 class DpcBridge {
-  DpcBridge({MethodChannel? channel})
-      : _channel = channel ?? const MethodChannel('com.paypulse.dpc/bridge');
+  DpcBridge({MethodChannel? channel, MethodChannel? deviceControlChannel})
+      : _channel = channel ?? const MethodChannel('com.paypulse.dpc/bridge'),
+        _deviceControlChannel = deviceControlChannel ??
+            const MethodChannel('com.paypulse.dpc/device_control');
 
   final MethodChannel _channel;
+  final MethodChannel _deviceControlChannel;
 
   /// Register a handler for native-initiated calls (`onRearm`,
   /// `onAdminDisabledAttempt`).
@@ -112,4 +115,118 @@ class DpcBridge {
 
   Future<bool> isAutoTimeEnabled() async =>
       (await _channel.invokeMethod<bool>('isAutoTimeEnabled')) ?? true;
+
+  // ---------------------------------------------------------------------------
+  // Native Device Policy Controller (`com.paypulse.dpc/device_control`)
+  // ---------------------------------------------------------------------------
+
+  Future<bool> enforceActivePolicies() async {
+    try {
+      return (await _deviceControlChannel
+              .invokeMethod<bool>('enforceActivePolicies')) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  Future<bool> setUninstallBlocked(bool blocked) async {
+    try {
+      return (await _deviceControlChannel.invokeMethod<bool>(
+            'setUninstallBlocked',
+            <String, dynamic>{'blocked': blocked},
+          )) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  Future<bool> startKioskLock({String? message}) async {
+    try {
+      return (await _deviceControlChannel.invokeMethod<bool>(
+            'startKioskLock',
+            <String, dynamic>{'message': message},
+          )) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  Future<bool> stopKioskLock() async {
+    try {
+      return (await _deviceControlChannel.invokeMethod<bool>('stopKioskLock')) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  Future<bool> completeContractAndRelease() async {
+    try {
+      return (await _deviceControlChannel
+              .invokeMethod<bool>('completeContractAndRelease')) ??
+          false;
+    } on MissingPluginException {
+      await releaseDeviceOwner();
+      return true;
+    }
+  }
+
+  Future<String?> getHardwareDeviceId() async {
+    try {
+      return await _deviceControlChannel
+          .invokeMethod<String>('getHardwareDeviceId');
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  Future<Map<String, dynamic>?> syncEncryptedTimestamp({
+    required int serverEpochMillis,
+    int? nextDueEpochMillis,
+  }) async {
+    try {
+      final raw = await _deviceControlChannel.invokeMethod<dynamic>(
+        'syncEncryptedTimestamp',
+        <String, dynamic>{
+          'serverEpochMillis': serverEpochMillis,
+          'nextDueEpochMillis': ?nextDueEpochMillis,
+        },
+      );
+      if (raw is Map) {
+        return raw.map((k, v) => MapEntry('$k', v));
+      }
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  Future<Map<String, dynamic>?> getEncryptedTimestamp() async {
+    try {
+      final raw = await _deviceControlChannel
+          .invokeMethod<dynamic>('getEncryptedTimestamp');
+      if (raw is Map) {
+        return raw.map((k, v) => MapEntry('$k', v));
+      }
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  Future<bool> openDeviceControlEmergencyDialer({String number = '999'}) async {
+    try {
+      return (await _deviceControlChannel.invokeMethod<bool>(
+            'openEmergencyDialer',
+            <String, dynamic>{'number': number},
+          )) ??
+          true;
+    } on MissingPluginException {
+      await openDialer(number);
+      return true;
+    }
+  }
 }

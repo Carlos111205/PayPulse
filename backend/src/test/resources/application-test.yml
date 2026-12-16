@@ -1,15 +1,16 @@
 # =============================================================================
 # PayPulse backend — integration-test profile.
 #
-# Datasource and Redis endpoints are injected at runtime by Testcontainers via
-# @DynamicPropertySource (see AbstractIntegrationTest); the values here are only
-# fallbacks so the context can start if a container is (unexpectedly) missing.
+# Integration tests run against a real local PostgreSQL database (no Docker /
+# Testcontainers). Create `paypulse_test` owned by the `paypulse` role before
+# running `mvn verify`; see the README. Override the datasource with the
+# standard SPRING_DATASOURCE_* environment variables when needed.
 # =============================================================================
 spring:
   datasource:
-    url: jdbc:postgresql://localhost:5432/paypulse_core
-    username: paypulse
-    password: paypulse
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/paypulse_test}
+    username: ${SPRING_DATASOURCE_USERNAME:paypulse}
+    password: ${SPRING_DATASOURCE_PASSWORD:change-me-postgres}
   jpa:
     hibernate:
       ddl-auto: validate
@@ -23,7 +24,7 @@ spring:
 paypulse:
   base-url: http://localhost:8080
   signing:
-    # No key files on the CI classpath → ServerSigningService generates an
+    # No key files on the test classpath → ServerSigningService generates an
     # ephemeral P-256 keypair, which is exactly what we want in tests.
     private-key-path: config/keys/absent-test-signing.pem
     public-keys-path: config/keys/absent-test-signing-pub.pem
@@ -37,6 +38,8 @@ paypulse:
     integration-id: paypulse-test
     integration-key: paypulse-test-integration-key
     mock-base-url: http://localhost:8090
+  pesepay:
+    enabled: false
   sms:
     provider: logging
     api-url: ""
@@ -48,4 +51,3 @@ logging:
     root: WARN
     com.paypulse: INFO
     org.hibernate.SQL: WARN
-    org.testcontainers: INFO

@@ -74,6 +74,11 @@ public class DeviceCommandRetryScheduler {
     @Scheduled(fixedDelayString = "PT60S", initialDelayString = "PT25S")
     @SchedulerLock(name = "device-command-retry", lockAtMostFor = "PT2M", lockAtLeastFor = "PT10S")
     @Transactional
+    public void runScheduled() {
+        processRetriesAndExpirations();
+    }
+
+    @Transactional
     public int processRetriesAndExpirations() {
         Instant now = clock.instant();
         int touched = 0;

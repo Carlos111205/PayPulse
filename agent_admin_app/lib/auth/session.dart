@@ -31,6 +31,7 @@ class Session extends ChangeNotifier {
   String? email;
 
   bool get isAuthenticated => accessToken != null && accessToken!.isNotEmpty;
+  bool get isCustomer => role == 'CUSTOMER';
   bool get isAdmin => role == 'ADMIN';
   bool get canViewReports => role == 'ADMIN' || role == 'FINANCE_OFFICER';
 
@@ -72,6 +73,21 @@ class Session extends ChangeNotifier {
     } catch (_) {
       // Profile fetch failed - not fatal, tokens are still valid.
     }
+    await _persist();
+    notifyListeners();
+  }
+
+  Future<void> loginCustomer(String nationalId, String phoneNumber) async {
+    final res = await api.customerLogin(nationalId, phoneNumber);
+    final access = J.strOrNull(res['accessToken']);
+    if (access == null) {
+      throw ApiException('Login response did not contain an access token.');
+    }
+    accessToken = access;
+    refreshToken = null;
+    role = J.strOrNull(res['role']) ?? 'CUSTOMER';
+    fullName = J.strOrNull(res['fullName']);
+    email = J.strOrNull(res['phoneNumber']) ?? phoneNumber;
     await _persist();
     notifyListeners();
   }

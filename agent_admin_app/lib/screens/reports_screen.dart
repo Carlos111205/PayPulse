@@ -41,8 +41,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
       _error = null;
     });
     final api = Session.instance.api;
-    final from = Fmt.isoDate(_range.start);
-    final to = Fmt.isoDate(_range.end);
+    final from = Fmt.isoDateTime(DateTime.utc(
+        _range.start.year, _range.start.month, _range.start.day));
+    final to = Fmt.isoDateTime(DateTime.utc(
+        _range.end.year, _range.end.month, _range.end.day, 23, 59, 59));
     try {
       final results = await Future.wait<Object?>([
         api.kpi(),
@@ -107,18 +109,56 @@ class _ReportsScreenState extends State<ReportsScreen> {
     );
   }
 
+  Future<void> _exportCsv() async {
+    try {
+      final csv = await Session.instance.api.fleetCsv();
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Fleet CSV export'),
+          content: SizedBox(
+            width: 640,
+            height: 360,
+            child: SingleChildScrollView(
+              child: SelectableText(
+                csv,
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      showMessage(context, describeError(e), error: true);
+    }
+  }
+
   Widget _rangeBar() {
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
-      child: Row(
+      child: Wrap(
+        spacing: 12,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           const Icon(Icons.date_range),
-          const SizedBox(width: 12),
           Text('${Fmt.isoDate(_range.start)} → ${Fmt.isoDate(_range.end)}'),
-          const SizedBox(width: 16),
           OutlinedButton(
             onPressed: _pickRange,
             child: const Text('Change range'),
+          ),
+          OutlinedButton.icon(
+            onPressed: _exportCsv,
+            icon: const Icon(Icons.download_outlined, size: 18),
+            label: const Text('Fleet CSV'),
           ),
         ],
       ),

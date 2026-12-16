@@ -4,16 +4,15 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 
 /**
- * Flutter entry-point Activity.
- *
- * Registers the native [DpcPlugin] (MethodChannel `com.paypulse.dpc/bridge`)
- * which exposes the hardware-backed Keystore, the DevicePolicyController and
- * trusted-clock primitives to the Dart layer.
+ * Entry Activity for the PayPulse DPC. Registers both the legacy keystore/lease
+ * bridge (`com.paypulse.dpc/bridge`) and the Device Policy Controller channel
+ * (`com.paypulse.dpc/device_control`).
  */
 class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         DpcPlugin(this).register(flutterEngine)
+        DpcMethodChannelHandler(this) { this }.register(flutterEngine)
     }
 }

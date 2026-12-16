@@ -18,6 +18,15 @@ class ApiConfig {
   /// Build-time override for the base URL (`--dart-define=BASE_URL=...`).
   static const String _override = String.fromEnvironment('BASE_URL');
 
+  static String? _runtimeOverride;
+
+  /// Dynamically override the backend base URL at runtime.
+  static void override(String url) {
+    final trimmed = url.trim().replaceAll(RegExp(r'/+$'), '');
+    _runtimeOverride = trimmed.isEmpty ? null : trimmed;
+  }
+
   /// The effective base URL.
-  static String get baseUrl => _override.isEmpty ? defaultBaseUrl : _override;
+  static String get baseUrl =>
+      _runtimeOverride ?? (_override.isEmpty ? defaultBaseUrl : _override);
 }

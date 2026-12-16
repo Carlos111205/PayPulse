@@ -57,6 +57,12 @@ public class GlobalExceptionHandler {
         return ResponseEntity.badRequest().body(problem);
     }
 
+    /** Domain/argument validation failures (e.g. invalid IMEI or currency). */
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<ProblemDetail> handleIllegalArgument(IllegalArgumentException ex) {
+        return build(ErrorCode.VALIDATION_ERROR, ex.getMessage());
+    }
+
     /** Bean-validation failures on {@code @RequestBody} arguments. */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ProblemDetail> handleMethodArgumentNotValid(MethodArgumentNotValidException ex) {

@@ -39,9 +39,6 @@ agent_admin_app/.flutter-plugins*
 **/node_modules/
 tools/**/dist/
 
-# ---- Docker / data -----------------------------------------------------------
-docker/data/
-
 # ---- IDE / Deployment --------------------------------------------------------
 .idea/
 .vscode/

@@ -49,7 +49,7 @@ The verification compares digests with a constant-time comparison.
 cd tools/paynow-mock
 PAYNOW_INTEGRATION_KEY=mock-integration-key node server.js
 
-# point the backend at it (or via docker compose, where this is preset)
+# point the backend at it (the dev profile already defaults to the mock)
 PAYNOW_USE_MOCK=true \
 PAYNOW_MOCK_BASE_URL=http://localhost:8090 \
 PAYNOW_INTEGRATION_ID=mock-integration-id \
@@ -71,9 +71,3 @@ The backend re-verifies the hash, polls `/poll/{token}`, credits the ledger,
 applies the allocation waterfall and enqueues a signed `UNLOCK` (or
 `PERMANENT_RELEASE`) command — the happy path completes well under the 10-second
 webhook-to-unlock target.
-
-## In Docker Compose
-
-`docker/docker-compose.yml` builds this as the `paynow-mock` service and wires
-the backend (`PAYNOW_MOCK_BASE_URL=http://paynow-mock:8090`) to it. The
-integration key is shared via the `PAYNOW_INTEGRATION_KEY` env on both services.

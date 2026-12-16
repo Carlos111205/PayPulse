@@ -28,6 +28,9 @@ public class Device extends BaseEntity {
     @Column(name = "serial_number", nullable = false, unique = true)
     private String serialNumber;
 
+    @Column(name = "hardware_id")
+    private String hardwareId;
+
     @Column(name = "device_model")
     private String deviceModel;
 
@@ -103,6 +106,14 @@ public class Device extends BaseEntity {
 
     public void setSerialNumber(String serialNumber) {
         this.serialNumber = serialNumber;
+    }
+
+    public String getHardwareId() {
+        return hardwareId;
+    }
+
+    public void setHardwareId(String hardwareId) {
+        this.hardwareId = hardwareId;
     }
 
     public String getDeviceModel() {

@@ -15,6 +15,7 @@
 
     <!-- Ask to be exempt from battery optimisation so enforcement is reliable -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <application
         android:label="PayPulse"
@@ -44,7 +45,20 @@
             </intent-filter>
         </activity>
 
-        <!-- Device administrator component -->
+        <!-- Primary DPC DeviceAdminReceiver -->
+        <receiver
+            android:name="com.paypulse.dpc.receiver.MyDeviceAdminReceiver"
+            android:permission="android.permission.BIND_DEVICE_ADMIN"
+            android:exported="true">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Legacy Device administrator component (kept for backwards compatibility) -->
         <receiver
             android:name="com.paypulse.dpc.receiver.PayPulseDeviceAdminReceiver"
             android:permission="android.permission.BIND_DEVICE_ADMIN"
