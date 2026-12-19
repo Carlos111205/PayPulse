@@ -32,6 +32,8 @@ const INTEGRATION_ID = process.env.PAYNOW_INTEGRATION_ID || 'mock-integration-id
 const INTEGRATION_KEY = process.env.PAYNOW_INTEGRATION_KEY || 'mock-integration-key';
 // Base URL the backend should use to reach poll URLs (must be reachable from the backend).
 const PUBLIC_URL = (process.env.PUBLIC_URL || `http://localhost:${PORT}`).replace(/\/+$/, '');
+// Public browser URL sent to customer devices (falls back to PUBLIC_URL).
+const BROWSER_PUBLIC_URL = (process.env.BROWSER_PUBLIC_URL || PUBLIC_URL).replace(/\/+$/, '');
 
 // Field order for an outbound initiation request (excluding `hash`).
 const INITIATE_ORDER = ['id', 'reference', 'amount', 'additionalinfo', 'authemail', 'status', 'returnurl', 'resulturl'];
@@ -197,7 +199,7 @@ async function handleInitiate(req, res) {
     status: 'pending',
     pollToken: token,
     pollurl: `${PUBLIC_URL}/poll/${token}`,
-    browserurl: `${PUBLIC_URL}/browser/${token}`,
+    browserurl: `${BROWSER_PUBLIC_URL}/browser/${token}`,
     paynowreference: null,
     createdAt: new Date().toISOString()
   };
@@ -262,12 +264,17 @@ code{background:#f4f4f4;padding:2px 6px;border-radius:4px}</style></head>
   <button onclick="act('fail')">Fail</button>
   <button onclick="act('cancel')">Cancel</button>
 </p>
+<p id="ret"></p>
 <script>
 async function act(kind){
-  const r = await fetch('/mock/'+kind,{method:'POST',headers:{'Content-Type':'application/json'},
+  const r = await fetch('../mock/'+kind,{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({reference:${JSON.stringify(txn.reference)}})});
   const j = await r.json();
   document.getElementById('s').textContent = j.status;
+  const retUrl = ${JSON.stringify(txn.returnurl || '')};
+  if (retUrl && j.status === 'paid') {
+    document.getElementById('ret').innerHTML = '<a href="'+retUrl+'">Return to PayPulse</a>';
+  }
 }
 </script>
 </body></html>`;

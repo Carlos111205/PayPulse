@@ -160,13 +160,33 @@ public class PaymentService {
         tx.setPollUrl(result.pollUrl());
         paymentRepository.save(tx);
 
+        String publicBrowserUrl = rewriteMockBrowserUrl(result.browserUrl(), baseUrl);
         String instructions = isPesepay
                 ? "Complete the " + amount + " payment on Pesepay checkout."
                 : "Approve the " + amount + " prompt on " + payerMsisdn
                         + " (EcoCash " + properties.policy().ussdEcocash()
                         + ", InnBucks " + properties.policy().ussdInnbucks() + ").";
         return new InitiatedPayment(tx.getId(), reference, tx.getStatus().name(),
-                result.browserUrl(), result.pollUrl(), instructions);
+                publicBrowserUrl, result.pollUrl(), instructions);
+    }
+
+    private String rewriteMockBrowserUrl(String browserUrl, String baseUrl) {
+        if (browserUrl == null || browserUrl.isBlank() || !properties.paynow().useMock()) {
+            return browserUrl;
+        }
+        if (baseUrl.contains("://localhost") || baseUrl.contains("://127.0.0.1")) {
+            return browserUrl;
+        }
+        try {
+            java.net.URI parsed = java.net.URI.create(browserUrl);
+            String host = parsed.getHost();
+            if ("localhost".equalsIgnoreCase(host) || "127.0.0.1".equals(host)) {
+                String path = parsed.getRawPath() == null ? "" : parsed.getRawPath();
+                return baseUrl + "/paynow-mock" + path;
+            }
+        } catch (IllegalArgumentException ignored) {
+        }
+        return browserUrl;
     }
 
     /**

@@ -143,7 +143,7 @@ class _CustomerPortalScreenState extends State<CustomerPortalScreen> {
       _payingContractId = contractId;
     });
 
-    final gateway = _gateways[contractId] ?? 'ECOCASH';
+    final gateway = _gateways[contractId] ?? 'PESEPAY';
     final body = <String, dynamic>{
       'contractId': contractId,
       'amount': amount,
@@ -349,7 +349,7 @@ class _CustomerPortalScreenState extends State<CustomerPortalScreen> {
     final emailCtrl = _emailCtrl(contractId);
     final msisdnCtrl =
         _msisdnCtrl(contractId, J.strOrNull(_portfolio['phoneNumber']));
-    final selectedGateway = _gateways[contractId] ?? 'ECOCASH';
+    final selectedGateway = _gateways[contractId] ?? 'PESEPAY';
     final isPayingThis = _payingContractId == contractId;
     final showActivePayment =
         _activePayment != null && _activePaymentContractId == contractId;
@@ -452,12 +452,13 @@ class _CustomerPortalScreenState extends State<CustomerPortalScreen> {
                   ),
                   items: const [
                     DropdownMenuItem(
+                        value: 'PESEPAY',
+                        child: Text('Pesepay Online (EcoCash / Cards / Bank)')),
+                    DropdownMenuItem(
                         value: 'ECOCASH',
-                        child: Text('EcoCash (Paynow Push)')),
+                        child: Text('EcoCash Direct (Paynow)')),
                     DropdownMenuItem(
                         value: 'PAYNOW', child: Text('Paynow Express')),
-                    DropdownMenuItem(
-                        value: 'PESEPAY', child: Text('Pesepay Online')),
                   ],
                   onChanged: (v) {
                     if (v != null) {
