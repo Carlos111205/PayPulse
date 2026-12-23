@@ -52,7 +52,7 @@ public record PayPulseProperties(
             @DefaultValue("false") boolean lockOnSimChange,
             @DefaultValue("*151#") String ussdEcocash,
             @DefaultValue("*569#") String ussdInnbucks,
-            @DefaultValue("+263242000000") String supportPhone) {
+            @DefaultValue("+263774664666") String supportPhone) {
     }
 
     public record Devices(

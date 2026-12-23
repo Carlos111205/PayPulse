@@ -4,6 +4,7 @@ import '../api/api_config.dart';
 import '../api/api_exception.dart';
 import '../auth/session.dart';
 import '../util/format.dart';
+import '../util/url_opener.dart';
 import '../widgets/async_view.dart';
 
 /// Unified PayPulse login screen.
@@ -270,6 +271,18 @@ class _LoginScreenState extends State<LoginScreen> {
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
                           ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Center(
+                      child: TextButton.icon(
+                        key: const Key('client_emergency_number_btn'),
+                        onPressed: () => openExternalUrl('tel:+263774664666'),
+                        icon: const Icon(Icons.emergency_outlined, size: 18),
+                        label: const Text(
+                          'Emergency & Support: +263774664666',
+                          style: TextStyle(fontWeight: FontWeight.w600),
                         ),
                       ),
                     ),

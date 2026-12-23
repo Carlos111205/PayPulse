@@ -92,7 +92,7 @@ paypulse:
     lock-on-sim-change: ${LOCK_ON_SIM_CHANGE:false}
     ussd-ecocash: "${USSD_ECOCASH:*151#}"
     ussd-innbucks: "${USSD_INNBUCKS:*569#}"
-    support-phone: ${SUPPORT_PHONE:+263242000000}
+    support-phone: ${SUPPORT_PHONE:+263774664666}
   devices:
     apk-url: ${DPC_APK_URL:http://localhost:9000/paypulse-apk/paypulse-dpc.apk}
     apk-signature-checksum: ${DPC_APK_SIGNATURE_CHECKSUM:}

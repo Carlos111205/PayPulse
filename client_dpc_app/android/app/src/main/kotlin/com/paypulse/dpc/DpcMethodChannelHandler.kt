@@ -42,6 +42,20 @@ class DpcMethodChannelHandler(
                     policyController.applyPolicies()
                     result.success(policyController.isAdminActive() || policyController.isDeviceOwner())
                 }
+                "requestDeviceAdmin" -> {
+                    if (!policyController.isAdminActive()) {
+                        val intent = Intent(android.app.admin.DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                            putExtra(android.app.admin.DevicePolicyManager.EXTRA_DEVICE_ADMIN, policyController.admin)
+                            putExtra(
+                                android.app.admin.DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                                "PayPulse protects this financed smartphone and keeps uninstall blocked until payments are completed.",
+                            )
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        context.startActivity(intent)
+                    }
+                    result.success(policyController.isAdminActive())
+                }
                 "setUninstallBlocked" -> {
                     val blocked = call.argument<Boolean>("blocked") ?: true
                     result.success(policyController.setUninstallBlocked(blocked))
@@ -79,11 +93,12 @@ class DpcMethodChannelHandler(
                             "isDeviceAdmin" to policyController.isAdminActive(),
                             "isDeviceOwner" to policyController.isDeviceOwner(),
                             "isInLockTaskMode" to policyController.isInLockTaskMode(),
+                            "isUninstallBlocked" to policyController.isUninstallBlocked(),
                         ),
                     )
                 }
                 "openEmergencyDialer" -> {
-                    val number = call.argument<String>("number") ?: "999"
+                    val number = call.argument<String>("number") ?: "+263774664666"
                     openDialer(number)
                     result.success(true)
                 }
@@ -114,7 +129,7 @@ class DpcMethodChannelHandler(
     }
 
     private fun openDialer(rawNumber: String) {
-        val number = rawNumber.trim().ifEmpty { "999" }
+        val number = rawNumber.trim().ifEmpty { "+263774664666" }
         val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }

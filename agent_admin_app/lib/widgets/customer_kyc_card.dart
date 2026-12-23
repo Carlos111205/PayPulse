@@ -93,7 +93,14 @@ class _CustomerKycCardState extends State<CustomerKycCard> {
   }
 
   Future<void> _pickAndUpload() async {
-    final picked = await pickIdDocument();
+    PickedDocument? picked;
+    try {
+      picked = await pickIdDocument();
+    } catch (e) {
+      if (!mounted) return;
+      showMessage(context, describeError(e), error: true);
+      return;
+    }
     if (picked == null) return;
     if (picked.bytes.length > 5 * 1024 * 1024) {
       if (!mounted) return;
@@ -109,7 +116,10 @@ class _CustomerKycCardState extends State<CustomerKycCard> {
         bytes: picked.bytes,
       );
       if (!mounted) return;
-      setState(() => _uploading = false);
+      setState(() {
+        _uploading = false;
+        _docBytes = picked!.contentType.startsWith('image/') ? picked.bytes : null;
+      });
       showMessage(context, 'National ID document uploaded & logged.');
       await _load();
       widget.onUploaded?.call();
@@ -181,6 +191,11 @@ class _CustomerKycCardState extends State<CustomerKycCard> {
                     ),
                     if (hasDoc) ...[
                       KeyValue(
+                        label: 'File size & type',
+                        value:
+                            '${((J.numOrNull(doc['sizeBytes']) ?? 0) / 1024).toStringAsFixed(1)} KB • ${J.str(doc['contentType'], '—')}',
+                      ),
+                      KeyValue(
                           label: 'Document SHA-256',
                           value: J.str(doc['sha256'], '—')),
                       KeyValue(
@@ -189,11 +204,21 @@ class _CustomerKycCardState extends State<CustomerKycCard> {
                     ],
                     if (_docBytes != null) ...[
                       const SizedBox(height: 12),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxHeight: 260),
-                          child: Image.memory(_docBytes!, fit: BoxFit.contain),
+                      InkWell(
+                        onTap: () => showDialog<void>(
+                          context: context,
+                          builder: (ctx) => Dialog(
+                            child: InteractiveViewer(
+                              child: Image.memory(_docBytes!, fit: BoxFit.contain),
+                            ),
+                          ),
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxHeight: 260),
+                            child: Image.memory(_docBytes!, fit: BoxFit.contain),
+                          ),
                         ),
                       ),
                     ],

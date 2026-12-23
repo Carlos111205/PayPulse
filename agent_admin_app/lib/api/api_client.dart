@@ -49,13 +49,15 @@ class ApiClient {
   }
 
   static const Duration _requestTimeout = Duration(seconds: 15);
+  static const Duration _uploadTimeout = Duration(seconds: 60);
 
   Future<http.Response> _raw(
     String method,
     Uri uri,
     Map<String, String> headers,
-    Object? body,
-  ) {
+    Object? body, {
+    Duration? timeout,
+  }) {
     final encoded = body == null ? null : jsonEncode(body);
     Future<http.Response> call;
     switch (method) {
@@ -74,7 +76,7 @@ class ApiClient {
       default:
         throw UnsupportedError('Unsupported method $method');
     }
-    return call.timeout(_requestTimeout);
+    return call.timeout(timeout ?? _requestTimeout);
   }
 
   Future<dynamic> _send(
@@ -84,11 +86,12 @@ class ApiClient {
     Object? body,
     bool auth = true,
     bool retry = true,
+    Duration? timeout,
   }) async {
     final uri = _uri(path, query);
     http.Response resp;
     try {
-      resp = await _raw(method, uri, _headers(auth: auth), body);
+      resp = await _raw(method, uri, _headers(auth: auth), body, timeout: timeout);
     } on TimeoutException {
       throw ApiException(
           'Request timed out connecting to ${ApiConfig.baseUrl}. Check that the backend is running.');
@@ -100,7 +103,7 @@ class ApiClient {
       final refreshed = await _tryRefresh();
       if (refreshed) {
         return _send(method, path,
-            query: query, body: body, auth: auth, retry: false);
+            query: query, body: body, auth: auth, retry: false, timeout: timeout);
       }
       await _session.clear();
       throw _problem(resp);
@@ -557,6 +560,7 @@ class ApiClient {
         'contentType': contentType,
         'base64Data': base64Encode(bytes),
       },
+      timeout: _uploadTimeout,
     );
     return _asMap(res);
   }
@@ -564,7 +568,8 @@ class ApiClient {
   Future<Uint8List> fetchCustomerIdDocumentBytes(String customerId) async {
     final uri =
         _uri('/agent/customers/${Uri.encodeComponent(customerId)}/id-document');
-    final resp = await _raw('GET', uri, _headers(auth: true), null);
+    final resp = await _raw('GET', uri, _headers(auth: true), null,
+        timeout: _uploadTimeout);
     if (resp.statusCode >= 200 && resp.statusCode < 300) {
       return resp.bodyBytes;
     }

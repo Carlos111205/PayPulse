@@ -43,7 +43,7 @@ class DpcPlugin(private val context: Context) : MethodChannel.MethodCallHandler 
         override fun onReceive(receiverContext: Context?, intent: Intent?) {
             when (intent?.action) {
                 ACTION_REARM -> {
-                    policyController.applyPolicies()
+                    policyController.enforceProtectionIfActive()
                     channel?.invokeMethod("onRearm", null)
                 }
                 ACTION_ADMIN_DISABLED -> channel?.invokeMethod("onAdminDisabledAttempt", null)

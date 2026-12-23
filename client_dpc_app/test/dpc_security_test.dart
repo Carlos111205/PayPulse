@@ -130,7 +130,7 @@ void main() {
     expect(bridge.lockCalls, 1);
 
     await controller.openEmergencyDialer();
-    expect(bridge.lastDialed, '999');
+    expect(bridge.lastDialed, '+263774664666');
   });
 
   test('ignores expired and replayed commands while applying valid release', () async {

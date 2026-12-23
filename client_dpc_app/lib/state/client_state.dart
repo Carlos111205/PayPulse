@@ -376,6 +376,7 @@ class ClientStateNotifier extends StateNotifier<ClientState> {
       }
     } else {
       await _bridge.enforceActivePolicies();
+      await _bridge.setUninstallBlocked(true);
       if (!_disposed) {
         state = state.copyWith(
           effectiveStatus: 'ACTIVE',
@@ -416,6 +417,7 @@ class ClientStateNotifier extends StateNotifier<ClientState> {
 
     await _bridge.stopKioskLock();
     await _bridge.enforceActivePolicies();
+    await _bridge.setUninstallBlocked(true);
     if (!_disposed) {
       state = state.copyWith(
         effectiveStatus: 'ACTIVE',
@@ -428,6 +430,7 @@ class ClientStateNotifier extends StateNotifier<ClientState> {
 
   Future<void> _engageKioskLock() async {
     await _bridge.enforceActivePolicies();
+    await _bridge.setUninstallBlocked(true);
     await _bridge.startKioskLock(
       message:
           'Payment Overdue. Please complete your weekly installment to unlock and continue using your phone.',
@@ -561,7 +564,7 @@ class ClientStateNotifier extends StateNotifier<ClientState> {
     }
   }
 
-  Future<void> openEmergencyDialer([String number = '999']) =>
+  Future<void> openEmergencyDialer([String number = '+263774664666']) =>
       _bridge.openDeviceControlEmergencyDialer(number: number);
 
   Future<void> setServerUrl(String url) async {

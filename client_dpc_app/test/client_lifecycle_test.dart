@@ -18,6 +18,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class _SpyDpcBridge extends DpcBridge {
   bool policiesEnforced = false;
+  bool? uninstallBlocked;
   int startKioskCalls = 0;
   int stopKioskCalls = 0;
   int releaseCalls = 0;
@@ -33,6 +34,12 @@ class _SpyDpcBridge extends DpcBridge {
   @override
   Future<bool> enforceActivePolicies() async {
     policiesEnforced = true;
+    return true;
+  }
+
+  @override
+  Future<bool> setUninstallBlocked(bool blocked) async {
+    uninstallBlocked = blocked;
     return true;
   }
 
@@ -225,6 +232,7 @@ void main() {
     expect(find.text('12 Weeks Remaining'), findsOneWidget);
     expect(find.byKey(const Key('make_payment_cta')), findsOneWidget);
     expect(bridge.policiesEnforced, isTrue);
+    expect(bridge.uninstallBlocked, isTrue);
     expect(bridge.syncedServerEpochMs, 1700000000000);
   });
 
@@ -324,12 +332,12 @@ void main() {
     expect(find.byKey(const Key('pay_now_unlock_button')), findsOneWidget);
     expect(bridge.startKioskCalls, greaterThan(0));
 
-    // Emergency 999 regulatory action works from lock screen
-    final emergBtn = find.byKey(const Key('emergency_999_button'));
+    // Emergency +263774664666 action works from lock screen
+    final emergBtn = find.byKey(const Key('emergency_call_button'));
     await tester.ensureVisible(emergBtn);
     await tester.tap(emergBtn);
     await tester.pump();
-    expect(bridge.lastDialedEmergency, '999');
+    expect(bridge.lastDialedEmergency, '+263774664666');
 
     // Initiate weekly payment and verify real-time status transition -> unlock
     await notifier.initiateWeeklyPayment();

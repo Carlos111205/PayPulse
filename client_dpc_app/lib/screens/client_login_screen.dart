@@ -6,7 +6,7 @@ import '../state/client_state.dart';
 /// Clean, single-purpose phone-number login screen for financing clients.
 /// Contains zero admin/staff routes, role selectors, or provisioning links.
 class ClientLoginScreen extends ConsumerStatefulWidget {
-  const ClientLoginScreen({super.key, this.supportPhone = '+263 24 200 0000'});
+  const ClientLoginScreen({super.key, this.supportPhone = '+263774664666'});
 
   final String supportPhone;
 
@@ -177,27 +177,27 @@ class _ClientLoginScreenState extends ConsumerState<ClientLoginScreen> {
                     ),
                   ),
                   const SizedBox(height: 20),
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 6,
-                    runSpacing: 4,
-                    children: [
-                      const Icon(
+                  Center(
+                    child: TextButton.icon(
+                      key: const Key('client_login_emergency_btn'),
+                      onPressed: () => ref
+                          .read(clientStateProvider.notifier)
+                          .openEmergencyDialer(widget.supportPhone),
+                      icon: const Icon(
                         Icons.support_agent_rounded,
                         size: 18,
-                        color: Color(0xFF64748B),
+                        color: Color(0xFF475569),
                       ),
-                      Text(
-                        'Customer Support: ${widget.supportPhone}',
+                      label: Text(
+                        'Emergency & Support: ${widget.supportPhone}',
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           fontSize: 13,
-                          color: Color(0xFF64748B),
+                          color: Color(0xFF475569),
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                    ],
+                    ),
                   ),
                 ],
               ),

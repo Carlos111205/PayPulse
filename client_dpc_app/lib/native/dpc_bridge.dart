@@ -122,9 +122,13 @@ class DpcBridge {
 
   Future<bool> enforceActivePolicies() async {
     try {
-      return (await _deviceControlChannel
+      final ok = (await _deviceControlChannel
               .invokeMethod<bool>('enforceActivePolicies')) ??
           false;
+      if (!ok) {
+        await _deviceControlChannel.invokeMethod<bool>('requestDeviceAdmin');
+      }
+      return ok;
     } on MissingPluginException {
       return false;
     }
@@ -217,7 +221,8 @@ class DpcBridge {
     }
   }
 
-  Future<bool> openDeviceControlEmergencyDialer({String number = '999'}) async {
+  Future<bool> openDeviceControlEmergencyDialer(
+      {String number = '+263774664666'}) async {
     try {
       return (await _deviceControlChannel.invokeMethod<bool>(
             'openEmergencyDialer',

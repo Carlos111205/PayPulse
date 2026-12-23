@@ -31,7 +31,9 @@ class DevicePolicyController(private val context: Context) {
         private const val PREFS = "paypulse_dpc_alarm"
         private const val KEY_DEADLINE_MILLIS = "deadline_millis"
         private const val KEY_LOCK_MESSAGE = "lock_message"
+        private const val KEY_CONTRACT_COMPLETED = "contract_completed"
         private const val ALARM_REQUEST_CODE = 4201
+        private val EXTRA_FINANCED_PACKAGES = listOf("com.paypulse.manager")
     }
 
     private val devicePolicyManager: DevicePolicyManager =
@@ -59,18 +61,50 @@ class DevicePolicyController(private val context: Context) {
 
     fun isDeviceOwner(): Boolean = devicePolicyManager.isDeviceOwnerApp(context.packageName)
 
+    fun isContractCompleted(): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_CONTRACT_COMPLETED, false)
+
+    fun setContractCompleted(completed: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_CONTRACT_COMPLETED, completed)
+            .apply()
+    }
+
+    fun isUninstallBlocked(): Boolean {
+        if (!isAdminActive()) return false
+        if (isDeviceOwner()) {
+            return try {
+                devicePolicyManager.isUninstallBlocked(admin, context.packageName)
+            } catch (_: Exception) {
+                true
+            }
+        }
+        return !isContractCompleted()
+    }
+
     fun setUninstallBlocked(blocked: Boolean): Boolean {
         if (!isAdminActive()) {
             Log.i(TAG, "Device admin not active; skipping setUninstallBlocked($blocked)")
             return false
         }
-        return try {
-            devicePolicyManager.setUninstallBlocked(admin, context.packageName, blocked)
-            true
-        } catch (e: Exception) {
-            Log.w(TAG, "setUninstallBlocked($blocked) unavailable: ${e.message}")
-            false
+        var ok = false
+        for (pkg in targetPackages()) {
+            try {
+                devicePolicyManager.setUninstallBlocked(admin, pkg, blocked)
+                if (pkg == context.packageName) ok = true
+            } catch (e: Exception) {
+                Log.w(TAG, "setUninstallBlocked($pkg, $blocked) unavailable: ${e.message}")
+            }
         }
+        return ok
+    }
+
+    /** Re-apply protection automatically unless the contract is marked completed. */
+    fun enforceProtectionIfActive() {
+        if (isContractCompleted()) return
+        applyPolicies()
     }
 
     /** Apply the baseline policy set. No-op unless the app is an active admin. */
@@ -79,14 +113,24 @@ class DevicePolicyController(private val context: Context) {
             Log.i(TAG, "Device admin not active; skipping policy application")
             return
         }
-        try {
-            devicePolicyManager.setUninstallBlocked(admin, context.packageName, true)
-        } catch (e: Exception) {
-            Log.w(TAG, "setUninstallBlocked unavailable: ${e.message}")
-        }
+        setContractCompleted(false)
+        setUninstallBlocked(true)
         addUserRestriction(UserManager.DISALLOW_FACTORY_RESET)
         addUserRestriction(UserManager.DISALLOW_SAFE_BOOT)
         addUserRestriction(UserManager.DISALLOW_DEBUGGING_FEATURES)
+        addUserRestriction(UserManager.DISALLOW_APPS_CONTROL)
+    }
+
+    private fun targetPackages(): List<String> =
+        listOf(context.packageName) + EXTRA_FINANCED_PACKAGES.filter { pkg ->
+            pkg != context.packageName && isPackageInstalled(pkg)
+        }
+
+    private fun isPackageInstalled(packageName: String): Boolean = try {
+        context.packageManager.getPackageInfo(packageName, 0)
+        true
+    } catch (_: Exception) {
+        false
     }
 
     /** Lock the screen immediately, optionally updating the lock-screen message. */
@@ -263,12 +307,14 @@ class DevicePolicyController(private val context: Context) {
      * Exits lock-task mode, clears restrictions, unblocks uninstall, and releases Device Owner if held.
      */
     fun releaseDeviceOwner(activity: Activity? = null) {
+        setContractCompleted(true)
         stopKioskLock(activity)
         cancelLockAlarm()
         if (!isAdminActive()) return
         clearUserRestriction(UserManager.DISALLOW_FACTORY_RESET)
         clearUserRestriction(UserManager.DISALLOW_SAFE_BOOT)
         clearUserRestriction(UserManager.DISALLOW_DEBUGGING_FEATURES)
+        clearUserRestriction(UserManager.DISALLOW_APPS_CONTROL)
         setUninstallBlocked(false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             try {
@@ -284,6 +330,13 @@ class DevicePolicyController(private val context: Context) {
                 Log.i(TAG, "Device owner permanently released")
             } catch (e: Exception) {
                 Log.w(TAG, "clearDeviceOwnerApp failed: ${e.message}")
+            }
+        } else {
+            try {
+                devicePolicyManager.removeActiveAdmin(admin)
+                Log.i(TAG, "Device admin removed on contract completion")
+            } catch (e: Exception) {
+                Log.w(TAG, "removeActiveAdmin failed: ${e.message}")
             }
         }
     }

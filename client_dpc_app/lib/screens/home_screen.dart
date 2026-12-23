@@ -80,7 +80,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: OutlinedButton.icon(
                     onPressed: c.openEmergencyDialer,
                     icon: const Icon(Icons.emergency),
-                    label: const Text('Emergency 999'),
+                    label: const Text('Emergency +263774664666'),
                   ),
                 ),
               ],
@@ -159,7 +159,7 @@ class _HomeScreenState extends State<HomeScreen> {
             '• This device is financed on a Pay-As-You-Go (PAYG) plan.\n'
             '• While financed, PayPulse enforces payment deadlines using signed policy leases and tamper-resistant trusted time.\n'
             '• If an installment becomes overdue past its grace window, the device may lock automatically even when offline.\n'
-            '• Emergency calls (999/112), PayPulse support calls, and payment screens ALWAYS remain accessible when locked.\n'
+            '• Emergency calls (+263774664666), PayPulse support calls, and payment screens ALWAYS remain accessible when locked.\n'
             '• Once the contract is fully settled, PayPulse permanently releases Device Owner restrictions.',
           ),
         ),

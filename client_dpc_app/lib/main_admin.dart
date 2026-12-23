@@ -113,7 +113,7 @@ class _HomeShellState extends State<HomeShell> {
               actions: <Widget>[
                 TextButton(
                   onPressed: widget.controller.openEmergencyDialer,
-                  child: const Text('Emergency 999'),
+                  child: const Text('Emergency +263774664666'),
                 ),
                 FilledButton(
                   onPressed: () => setState(() => _index = 1),

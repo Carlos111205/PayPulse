@@ -440,12 +440,12 @@ class DeviceController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Launch the emergency dialer (`999`) — always permitted even when locked.
-  Future<void> openEmergencyDialer() => _bridge.openDialer('999');
+  /// Launch the emergency dialer (`+263774664666`) — always permitted even when locked.
+  Future<void> openEmergencyDialer() => _bridge.openDialer('+263774664666');
 
   /// Launch the phone dialer with the PayPulse support number.
   Future<void> callSupport() =>
-      _bridge.openDialer(lease?.supportPhone ?? '+263242000000');
+      _bridge.openDialer(lease?.supportPhone ?? '+263774664666');
 
   /// The deadline after which the device must be locked (grace end, else next
   /// due date).

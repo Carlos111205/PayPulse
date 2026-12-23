@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.paypulse.dpc.DevicePolicyController
+import com.paypulse.dpc.MainActivity
 
 /**
  * Primary [DeviceAdminReceiver] for Device Owner provisioning and PayPulse
@@ -22,8 +23,27 @@ class MyDeviceAdminReceiver : DeviceAdminReceiver() {
     override fun onEnabled(context: Context, intent: Intent) {
         super.onEnabled(context, intent)
         Log.i(TAG, "Device admin enabled — applying DPC policies")
-        DevicePolicyController(context).applyPolicies()
+        val controller = DevicePolicyController(context)
+        controller.setContractCompleted(false)
+        controller.applyPolicies()
         notifyApp(context, ACTION_ADMIN_ENABLED)
+    }
+
+    override fun onProfileProvisioningComplete(context: Context, intent: Intent) {
+        super.onProfileProvisioningComplete(context, intent)
+        Log.i(TAG, "Device provisioning complete — applying uninstall block & policies")
+        val controller = DevicePolicyController(context)
+        controller.setContractCompleted(false)
+        controller.applyPolicies()
+        notifyApp(context, ACTION_ADMIN_ENABLED)
+        try {
+            val launch = Intent(context, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(launch)
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not launch MainActivity after provisioning: ${e.message}")
+        }
     }
 
     override fun onDisabled(context: Context, intent: Intent) {
@@ -34,8 +54,8 @@ class MyDeviceAdminReceiver : DeviceAdminReceiver() {
 
     override fun onDisableRequested(context: Context, intent: Intent): CharSequence {
         notifyApp(context, ACTION_ADMIN_DISABLED)
-        return "PayPulse device financing protection is active. Removing admin privileges may " +
-            "trigger a device lock until your contract is paid in full."
+        return "PayPulse device financing protection is active. Uninstallation is blocked " +
+            "until your financing contract is paid in full."
     }
 
     override fun onLockTaskModeEntering(context: Context, intent: Intent, pkg: String) {

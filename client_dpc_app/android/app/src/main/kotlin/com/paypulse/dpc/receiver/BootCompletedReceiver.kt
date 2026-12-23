@@ -26,7 +26,7 @@ class BootCompletedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         Log.i(TAG, "Received ${intent.action} — re-arming enforcement")
         val policyController = DevicePolicyController(context)
-        policyController.applyPolicies()
+        policyController.enforceProtectionIfActive()
         policyController.rearmPersistedLockAlarm()
         context.sendBroadcast(Intent(ACTION_REARM).setPackage(context.packageName))
         try {

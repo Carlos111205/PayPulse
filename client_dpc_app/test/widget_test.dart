@@ -60,7 +60,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: HomeShell(controller: controller)));
     await tester.pump();
 
-    expect(find.text('Emergency 999'), findsWidgets);
+    expect(find.text('Emergency +263774664666'), findsWidgets);
     expect(find.text('Pay now'), findsOneWidget);
     expect(find.text('LOCKED (offline)'), findsOneWidget);
   });

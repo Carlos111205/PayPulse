@@ -294,7 +294,11 @@ public class CustomerKycService {
 
     private static String resolveContentType(String contentType, String fileName) {
         String normalized = contentType == null ? "" : contentType.trim().toLowerCase(Locale.ROOT);
-        if ("image/jpg".equals(normalized)) {
+        int semi = normalized.indexOf(';');
+        if (semi > 0) {
+            normalized = normalized.substring(0, semi).trim();
+        }
+        if ("image/jpg".equals(normalized) || "image/pjpeg".equals(normalized)) {
             normalized = "image/jpeg";
         }
         if (ALLOWED_TYPES.contains(normalized)) {

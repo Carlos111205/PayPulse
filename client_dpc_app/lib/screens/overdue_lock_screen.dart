@@ -221,36 +221,17 @@ class OverdueLockScreen extends ConsumerWidget {
                       label: const Text('Already Paid? Refresh & Unlock'),
                     ),
                     const SizedBox(height: 20),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            key: const Key('emergency_999_button'),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: const Color(0xFFFCA5A5),
-                              side: const BorderSide(color: Color(0xFFEF4444)),
-                              minimumSize: const Size.fromHeight(48),
-                            ),
-                            onPressed: () => notifier.openEmergencyDialer('999'),
-                            icon: const Icon(Icons.emergency_rounded),
-                            label: const Text('Emergency 999'),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            key: const Key('emergency_112_button'),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: const Color(0xFFFCA5A5),
-                              side: const BorderSide(color: Color(0xFFEF4444)),
-                              minimumSize: const Size.fromHeight(48),
-                            ),
-                            onPressed: () => notifier.openEmergencyDialer('112'),
-                            icon: const Icon(Icons.local_phone_rounded),
-                            label: const Text('Emergency 112'),
-                          ),
-                        ),
-                      ],
+                    OutlinedButton.icon(
+                      key: const Key('emergency_call_button'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFFFCA5A5),
+                        side: const BorderSide(color: Color(0xFFEF4444)),
+                        minimumSize: const Size.fromHeight(50),
+                      ),
+                      onPressed: () =>
+                          notifier.openEmergencyDialer('+263774664666'),
+                      icon: const Icon(Icons.emergency_rounded),
+                      label: const Text('Emergency Call (+263774664666)'),
                     ),
                   ],
                 ),

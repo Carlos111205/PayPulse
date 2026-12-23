@@ -1,1 +1,1 @@
-bool openExternalUrl(String url) => false;
+Future<bool> openExternalUrl(String url) async => false;

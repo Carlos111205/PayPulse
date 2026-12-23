@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../auth/session.dart';
+import '../util/device_protection.dart';
 import '../util/format.dart';
 import '../util/url_opener.dart';
 import '../widgets/async_view.dart';
@@ -121,12 +122,27 @@ class _CustomerPortalScreenState extends State<CustomerPortalScreen> {
         _portfolio = data;
         _loading = false;
       });
+      await _syncDeviceProtection(J.list(data['contracts']));
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _error = e;
         _loading = false;
       });
+    }
+  }
+
+  Future<void> _syncDeviceProtection(List<Map<String, dynamic>> contracts) async {
+    if (contracts.isEmpty) return;
+    final hasUnpaid = contracts.any((c) {
+      final status = J.str(c['status']).toUpperCase();
+      final bal = J.numOrNull(c['principalBalance']) ?? 0;
+      return status != 'COMPLETED' && bal > 0;
+    });
+    if (hasUnpaid) {
+      await DeviceProtection.enforceClientProtection();
+    } else {
+      await DeviceProtection.releaseClientProtection();
     }
   }
 
@@ -302,6 +318,25 @@ class _CustomerPortalScreenState extends State<CustomerPortalScreen> {
                           'There are no financing contracts linked to your account yet.'),
                     ),
                   for (final c in contracts) _buildContractCard(context, c),
+                  SectionCard(
+                    title: 'Emergency & Device Protection',
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Text(
+                          'App uninstallation protection remains active until your device financing balance reaches zero.',
+                        ),
+                        const SizedBox(height: 10),
+                        OutlinedButton.icon(
+                          key: const Key('portal_emergency_call_btn'),
+                          onPressed: () => openExternalUrl('tel:+263774664666'),
+                          icon: const Icon(Icons.emergency_outlined,
+                              color: Colors.red),
+                          label: const Text('Emergency Call (+263774664666)'),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),

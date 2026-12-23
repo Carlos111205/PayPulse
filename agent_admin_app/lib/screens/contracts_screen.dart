@@ -125,6 +125,25 @@ class _CreateContractTabState extends State<_CreateContractTab> {
     if (picked != null) setState(() => _firstDueDate = picked);
   }
 
+  Future<void> _attachIdDocument() async {
+    try {
+      final doc = await pickIdDocument();
+      if (doc == null || !mounted) return;
+      if (doc.bytes.length > 5 * 1024 * 1024) {
+        showMessage(
+          context,
+          'National ID file must be 5 MB or smaller.',
+          error: true,
+        );
+        return;
+      }
+      setState(() => _selectedIdDoc = doc);
+    } catch (e) {
+      if (!mounted) return;
+      showMessage(context, describeError(e), error: true);
+    }
+  }
+
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     if (_firstDueDate == null) {
@@ -242,14 +261,7 @@ class _CreateContractTabState extends State<_CreateContractTab> {
                       const SizedBox(width: 12),
                       OutlinedButton.icon(
                         key: const Key('attach_national_id_btn'),
-                        onPressed: _busy
-                            ? null
-                            : () async {
-                                final doc = await pickIdDocument();
-                                if (doc != null && mounted) {
-                                  setState(() => _selectedIdDoc = doc);
-                                }
-                              },
+                        onPressed: _busy ? null : _attachIdDocument,
                         icon: const Icon(Icons.badge_outlined),
                         label: Text(_selectedIdDoc == null
                             ? 'Upload National ID'

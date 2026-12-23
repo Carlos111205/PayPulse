@@ -70,7 +70,11 @@ class ClientDashboardScreen extends ConsumerWidget {
                   const SizedBox(height: 16),
                   _UpcomingScheduleCard(contract: contract),
                   const SizedBox(height: 16),
-                  _ProtectionFooterCard(deviceModel: contract.deviceModel),
+                  _ProtectionFooterCard(
+                    deviceModel: contract.deviceModel,
+                    onCallEmergency: () =>
+                        notifier.openEmergencyDialer('+263774664666'),
+                  ),
                 ],
               ),
             ),
@@ -492,9 +496,13 @@ class _UpcomingScheduleCard extends StatelessWidget {
 }
 
 class _ProtectionFooterCard extends StatelessWidget {
-  const _ProtectionFooterCard({required this.deviceModel});
+  const _ProtectionFooterCard({
+    required this.deviceModel,
+    required this.onCallEmergency,
+  });
 
   final String deviceModel;
+  final VoidCallback onCallEmergency;
 
   @override
   Widget build(BuildContext context) {
@@ -504,17 +512,39 @@ class _ProtectionFooterCard extends StatelessWidget {
         color: const Color(0xFFE2E8F0),
         borderRadius: BorderRadius.circular(14),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Icon(Icons.security_rounded, color: Color(0xFF334155)),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              'PayPulse Device Protection is active on $deviceModel until your final payment.',
-              style: const TextStyle(
-                fontSize: 12,
-                color: Color(0xFF334155),
-                fontWeight: FontWeight.w600,
+          Row(
+            children: [
+              const Icon(Icons.security_rounded, color: Color(0xFF334155)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'PayPulse Device Protection is active on $deviceModel. App uninstallation is locked until your final payment is complete.',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Color(0xFF334155),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const Key('dashboard_emergency_call_btn'),
+              onPressed: onCallEmergency,
+              icon: const Icon(Icons.emergency_rounded,
+                  size: 18, color: Color(0xFFDC2626)),
+              label: const Text(
+                'Emergency Call: +263774664666',
+                style: TextStyle(
+                  color: Color(0xFF991B1B),
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ),

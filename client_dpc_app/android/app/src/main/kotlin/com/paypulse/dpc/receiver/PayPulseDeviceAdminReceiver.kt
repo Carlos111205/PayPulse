@@ -25,7 +25,18 @@ class PayPulseDeviceAdminReceiver : DeviceAdminReceiver() {
     override fun onEnabled(context: Context, intent: Intent) {
         super.onEnabled(context, intent)
         Log.i(TAG, "Device admin enabled — applying policy set")
-        DevicePolicyController(context).applyPolicies()
+        val controller = DevicePolicyController(context)
+        controller.setContractCompleted(false)
+        controller.applyPolicies()
+        notifyApp(context, ACTION_ADMIN_ENABLED)
+    }
+
+    override fun onProfileProvisioningComplete(context: Context, intent: Intent) {
+        super.onProfileProvisioningComplete(context, intent)
+        Log.i(TAG, "Device provisioning complete — applying policy set")
+        val controller = DevicePolicyController(context)
+        controller.setContractCompleted(false)
+        controller.applyPolicies()
         notifyApp(context, ACTION_ADMIN_ENABLED)
     }
 
